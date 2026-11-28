@@ -156,7 +156,7 @@ test('beta release scans each saved image separately before any push without pas
   const imageJob = beta.slice(beta.indexOf('\n  images:'), beta.indexOf('\n  release:'));
   assert.match(imageJob, /VERSION_BEFORE/);
   assert.match(imageJob, /docker save/);
-  assert.match(imageJob, /aquasecurity\/trivy:0\.69\.3/);
+  assert.match(imageJob, /ghcr\.io\/aquasecurity\/trivy:0\.69\.3@sha256:[a-f0-9]{64} image --input/);
   assert.match(imageJob, /image --input/);
   assert.match(imageJob, /:ro/);
   assert.match(imageJob, /--severity HIGH,CRITICAL/);
