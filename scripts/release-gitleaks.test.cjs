@@ -17,6 +17,12 @@ const fixtureSecret = ['01234567', '89abcdef'].join('').repeat(4);
 const roleSecret = ['abcdef01', '23456789'].join('').repeat(4);
 const historicalAuthFixture = ['test', '-sec', 'ret-', 'that', '-is-', 'long', '-eno', 'ugh-', 'for-', 'aes2', '56'].join('');
 
+// Stable synthetic inputs avoid chance matches against Gitleaks' built-in
+// stopwords (such as "dead" and "feed") or falling below its entropy threshold.
+function syntheticHex(label) {
+  return crypto.createHash('sha256').update(`DietLedger scanner test: ${label}`).digest('hex');
+}
+
 function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 60000 });
   assert.ifError(result.error);
@@ -71,9 +77,8 @@ for (const mode of ['dir', 'git']) {
   });
 
   test(`Gitleaks ${mode}: unknown generic and provider-shaped keys in the same fixture file still fail`, (t) => {
-    // Generate synthetic keys at runtime rather than checking key-like literals into source.
-    const unknown = crypto.randomBytes(32).toString('hex');
-    const provider = ['gh', 'p_'].join('') + crypto.randomBytes(18).toString('hex');
+    const unknown = syntheticHex('generic-api-key');
+    const provider = ['gh', 'p_'].join('') + syntheticHex('provider-token').slice(0, 36);
     const repo = repository(t, {
       'sync-server/runtime_roles_test.go': `const migratePassword = "${unknown}"\nconst apiPassword = "${roleSecret}"\nconst providerToken = "${provider}"\n`,
     });
@@ -114,8 +119,8 @@ for (const mode of ['dir', 'git']) {
   });
 
   test(`Gitleaks ${mode}: changed and high-entropy HMAC values in the auth test still fail`, (t) => {
-    const changed = historicalAuthFixture + '-' + crypto.randomBytes(16).toString('hex');
-    const unknown = crypto.randomBytes(32).toString('hex');
+    const changed = historicalAuthFixture + '-' + syntheticHex('changed-auth-hmac').slice(0, 32);
+    const unknown = syntheticHex('unknown-auth-hmac');
     const repo = repository(t, {
       'sync-server/auth_test.go': [
         `os.Setenv("HMAC_SECRET", "${historicalAuthFixture}")`,

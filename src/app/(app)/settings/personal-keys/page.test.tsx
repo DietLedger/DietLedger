@@ -14,7 +14,8 @@ vi.mock('@/lib/api-auth', () => ({
   authenticatedFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
 }));
 
-const key = 'dlpk1_SYNTHETIC_INVALID_FIXTURE';
+// This test verifies display and clearing, not the server's key format.
+const key = 'not a real personal key';
 const mockFetch = vi.fn<typeof fetch>();
 
 beforeEach(() => {

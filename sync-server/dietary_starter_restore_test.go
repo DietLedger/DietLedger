@@ -79,6 +79,9 @@ func TestDietaryStarterRestoreAfterResetIsExplicitConcurrentAndEditable(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
+	if edited == nil {
+		t.Fatal("edited profile not found")
+	}
 	response = env.doRequest(http.MethodPost, starterRestorePath, nil)
 	var body struct {
 		Data DietaryProfile `json:"data"`
@@ -86,6 +89,9 @@ func TestDietaryStarterRestoreAfterResetIsExplicitConcurrentAndEditable(t *testi
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
+	// JSON and pgx can represent the same timestamp with different locations.
+	body.Data.CreatedAt, edited.CreatedAt = body.Data.CreatedAt.UTC(), edited.CreatedAt.UTC()
+	body.Data.UpdatedAt, edited.UpdatedAt = body.Data.UpdatedAt.UTC(), edited.UpdatedAt.UTC()
 	if response.Code != http.StatusOK || !reflect.DeepEqual(&body.Data, edited) {
 		t.Fatalf("retry replaced edited profile: status=%d got=%+v want=%+v", response.Code, body.Data, edited)
 	}

@@ -104,8 +104,17 @@ func TestAtomicCreateRecipeRetryContract(t *testing.T) {
 		}
 	}
 	persisted, err := env.store.GetRecipe(env.userID, first.ID)
-	if err != nil || !reflect.DeepEqual(first, persisted) {
-		t.Fatalf("conflict changed saved recipe: %+v, %v", persisted, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted == nil {
+		t.Fatal("conflict removed saved recipe")
+	}
+	// JSON and pgx can represent the same timestamp with different locations.
+	first.CreatedAt, persisted.CreatedAt = first.CreatedAt.UTC(), persisted.CreatedAt.UTC()
+	first.UpdatedAt, persisted.UpdatedAt = first.UpdatedAt.UTC(), persisted.UpdatedAt.UTC()
+	if !reflect.DeepEqual(first, persisted) {
+		t.Fatalf("conflict changed saved recipe: got %+v, want %+v", persisted, first)
 	}
 	other := createUser(t, env.store, "other-atomic")
 	otherRecipe, err := env.store.CreateRecipe(other.ID, atomicRecipeRequest(t, payload))
