@@ -94,7 +94,7 @@ jobs:
             test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$IMAGE")" = "$VERSION"
             test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE")" = "$GITHUB_SHA"
             docker save -o "$RUNNER_TEMP/image-scan.tar" "$IMAGE"
-            docker run --rm --volume "$RUNNER_TEMP/image-scan.tar:/scan.tar:ro" aquasecurity/trivy:0.69.3 image --input /scan.tar --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            docker run --rm --volume "$RUNNER_TEMP/image-scan.tar:/scan.tar:ro" ghcr.io/aquasecurity/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c image --input /scan.tar --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress
             rm "$RUNNER_TEMP/image-scan.tar"
           done
           # Exercise the exact built/scanned packages, not a separately rebuilt tag.

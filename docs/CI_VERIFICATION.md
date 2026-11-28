@@ -19,6 +19,8 @@ The approved release-asset contract is a fixed allowlist: `release.json`, `.env.
 
 Keep the scanner policy and production behavior unchanged. Make synthetic detection inputs repeatable in both directory and Git modes, keep all six failing Go tests enabled on the loopback disposable `sec_` CI database, and compare API/DB timestamps by instant without ignoring any fields. Verify the failing cases against the real tools, then run the scanner contracts and PostgreSQL-backed Go suite. The personal-key UI test uses a plain-text mock key because it tests display and clearing, not key format. This cleans up the checked-out source. `.gitleaksignore` records only the reviewed historical false positive at `src/app/(app)/settings/personal-keys/page.test.tsx:17` in commit `219f66b`; other findings in that file and rule remain in scope.
 
+The image scan uses Aqua Security's GHCR distribution of Trivy 0.69.3, pinned by digest. The Docker Hub reference failed to pull in release run `46181712660` before either scan or push. The registry change preserves the scan flags and publication gates.
+
 ## Evidence and limits
 
 Local release contracts: `node --test scripts/release-manifest.test.cjs`. They assert release allowlisting, version immutability, scanner/gate ordering, protected environments, and the manual confirmations. Actual scanner contracts: `GITLEAKS_BIN=/path/to/pinned/gitleaks node --test scripts/release-gitleaks.test.cjs`. These deliberately fail rather than skip when the executable is missing; they run built-in-only and configured directory/Git scans, prove the known fixtures are allowed, unknown generic and provider-shaped secrets in the same test file are detected, and fixture values outside the approved files remain detected.
