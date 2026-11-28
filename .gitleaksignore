@@ -1,0 +1,2 @@
+# PR #13: intentionally invalid UI mock key; replaced in the current source.
+219f66b6e138a883a12fafad43d32934279d1351:src/app/(app)/settings/personal-keys/page.test.tsx:generic-api-key:17

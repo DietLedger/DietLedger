@@ -44,12 +44,13 @@ jobs:
         image: postgres:17-alpine@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
         env:
           POSTGRES_USER: tester
-          POSTGRES_DB: dietledger_ci
+          # Seed security tests require a verified loopback database with this prefix.
+          POSTGRES_DB: sec_dietledger_ci
           # Synthetic runner-local test credential, never used by installation.
           POSTGRES_PASSWORD: ci-only-disposable-database-credential
         ports:
           - 127.0.0.1:5432:5432
-        options: --health-cmd "pg_isready -U tester -d dietledger_ci" --health-interval 5s --health-timeout 5s --health-retries 20
+        options: --health-cmd "pg_isready -U tester -d sec_dietledger_ci" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -67,7 +68,7 @@ jobs:
       - run: go test -p 1 ./... -count=1
         working-directory: sync-server
         env:
-          TEST_DATABASE_URL: postgres://tester:ci-only-disposable-database-credential@127.0.0.1:5432/dietledger_ci?sslmode=disable
+          TEST_DATABASE_URL: postgres://tester:ci-only-disposable-database-credential@127.0.0.1:5432/sec_dietledger_ci?sslmode=disable
   source-security:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
