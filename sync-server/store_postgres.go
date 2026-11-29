@@ -1180,9 +1180,15 @@ func (s *PostgresStore) CreateFoodItemsContext(ctx context.Context, items []Food
 
 // ── Nutrition Profiles ───────────────────────────────────────────────
 
+const personProfileColumns = `id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at, dietary_profile_id`
+
+func scanPersonProfile(row interface{ Scan(...any) error }, p *PersonProfile) error {
+	return row.Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt, &p.DietaryProfileID)
+}
+
 func (s *PostgresStore) ListProfiles(userID string) ([]PersonProfile, error) {
 	rows, err := s.db.Query(
-		`SELECT id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at FROM person_profiles WHERE user_id = $1 ORDER BY updated_at DESC`, userID,
+		`SELECT `+personProfileColumns+` FROM person_profiles WHERE user_id = $1 ORDER BY updated_at DESC`, userID,
 	)
 	if err != nil {
 		return nil, err
@@ -1191,19 +1197,19 @@ func (s *PostgresStore) ListProfiles(userID string) ([]PersonProfile, error) {
 	var profiles []PersonProfile
 	for rows.Next() {
 		var p PersonProfile
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := scanPersonProfile(rows, &p); err != nil {
 			return nil, err
 		}
 		profiles = append(profiles, p)
 	}
-	return profiles, nil
+	return profiles, rows.Err()
 }
 
 func (s *PostgresStore) GetProfile(userID, id string) (*PersonProfile, error) {
 	p := &PersonProfile{}
-	err := s.db.QueryRow(
-		`SELECT id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at FROM person_profiles WHERE user_id = $1 AND id = $2`, userID, id,
-	).Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt)
+	err := scanPersonProfile(s.db.QueryRow(
+		`SELECT `+personProfileColumns+` FROM person_profiles WHERE user_id = $1 AND id = $2`, userID, id,
+	), p)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1220,25 +1226,38 @@ func (s *PostgresStore) CreateProfile(userID string, req *CreateProfileRequest) 
 	if req.ActivityLevel != "" {
 		al = req.ActivityLevel
 	}
-	_, err := s.db.Exec(
-		`INSERT INTO person_profiles (id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23)`,
-		id, userID, req.Name, req.Sex, req.BirthDate, req.HeightCm, al, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, now,
-	)
+	dietID, err := req.profileDietID()
 	if err != nil {
 		return nil, err
 	}
-	return s.GetProfile(userID, id)
+	p := &PersonProfile{}
+	err = scanPersonProfile(s.db.QueryRow(
+		`INSERT INTO person_profiles (`+personProfileColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23,$24) RETURNING `+personProfileColumns,
+		id, userID, req.Name, req.Sex, req.BirthDate, req.HeightCm, al, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, now, dietID,
+	), p)
+	if err != nil {
+		return nil, profileDietWriteError(err)
+	}
+	return p, nil
 }
 
 func (s *PostgresStore) UpdateProfile(userID, id string, req *CreateProfileRequest) (*PersonProfile, error) {
-	_, err := s.db.Exec(
-		`UPDATE person_profiles SET name=$1, sex=$2, birth_date=$3, height_cm=$4, activity_level=$5, goal_weight_kg=$6, goal_date=$7, bmr_equation=$8, manual_bmr_value=$9, calorie_target=$10, protein_goal_g=$11, carbs_goal_g=$12, fat_goal_g=$13, fiber_goal_g=$14, sodium_max_mg=$15, sugar_max_g=$16, vitamin_d_goal_ug=$17, calcium_goal_mg=$18, iron_goal_mg=$19, potassium_goal_mg=$20, updated_at=NOW() WHERE user_id=$21 AND id=$22`,
-		req.Name, req.Sex, req.BirthDate, req.HeightCm, req.ActivityLevel, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, userID, id,
-	)
+	dietID, err := req.profileDietID()
 	if err != nil {
 		return nil, err
 	}
-	return s.GetProfile(userID, id)
+	p := &PersonProfile{}
+	err = scanPersonProfile(s.db.QueryRow(
+		`UPDATE person_profiles SET name=$1, sex=$2, birth_date=$3, height_cm=$4, activity_level=$5, goal_weight_kg=$6, goal_date=$7, bmr_equation=$8, manual_bmr_value=$9, calorie_target=$10, protein_goal_g=$11, carbs_goal_g=$12, fat_goal_g=$13, fiber_goal_g=$14, sodium_max_mg=$15, sugar_max_g=$16, vitamin_d_goal_ug=$17, calcium_goal_mg=$18, iron_goal_mg=$19, potassium_goal_mg=$20, updated_at=NOW(), dietary_profile_id=CASE WHEN $23 THEN $24 ELSE dietary_profile_id END WHERE user_id=$21 AND id=$22 RETURNING `+personProfileColumns,
+		req.Name, req.Sex, req.BirthDate, req.HeightCm, req.ActivityLevel, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, userID, id, len(req.DietaryProfileID) != 0, dietID,
+	), p)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, profileDietWriteError(err)
+	}
+	return p, nil
 }
 
 func (s *PostgresStore) DeleteProfile(userID, id string) error {

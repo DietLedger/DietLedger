@@ -1,0 +1,3 @@
+DROP INDEX idx_person_profiles_owned_diet;
+ALTER TABLE person_profiles DROP COLUMN dietary_profile_id;
+ALTER TABLE dietary_profiles DROP CONSTRAINT dietary_profiles_owner_id_unique;

@@ -556,10 +556,11 @@ func (s *Server) profilesRouter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "failed to list profiles")
 			return
 		}
-		if profiles == nil {
-			profiles = []PersonProfile{}
+		response := make([]personProfileResponse, 0, len(profiles))
+		for i := range profiles {
+			response = append(response, profileResponse(r, &profiles[i]))
 		}
-		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: profiles})
+		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: response})
 	case "POST":
 		var req CreateProfileRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -574,12 +575,15 @@ func (s *Server) profilesRouter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, msg)
 			return
 		}
-		profile, err := s.store.CreateProfile(user.ID, &req)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to create profile")
+		if !allowProfileDietWrite(w, r, &req) {
 			return
 		}
-		writeJSON(w, http.StatusCreated, APIResponse{OK: true, Data: profile})
+		profile, err := s.store.CreateProfile(user.ID, &req)
+		if err != nil {
+			writeProfileError(w, err, "failed to create profile")
+			return
+		}
+		writeJSON(w, http.StatusCreated, APIResponse{OK: true, Data: profileResponse(r, profile)})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -609,7 +613,7 @@ func (s *Server) profileItemRouter(w http.ResponseWriter, r *http.Request, id st
 			writeError(w, http.StatusNotFound, "profile not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: p})
+		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: profileResponse(r, p)})
 	case "PUT":
 		var req CreateProfileRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -620,16 +624,19 @@ func (s *Server) profileItemRouter(w http.ResponseWriter, r *http.Request, id st
 			writeError(w, http.StatusBadRequest, msg)
 			return
 		}
+		if !allowProfileDietWrite(w, r, &req) {
+			return
+		}
 		p, err := s.store.UpdateProfile(user.ID, id, &req)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to update profile")
+			writeProfileError(w, err, "failed to update profile")
 			return
 		}
 		if p == nil {
 			writeError(w, http.StatusNotFound, "profile not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: p})
+		writeJSON(w, http.StatusOK, APIResponse{OK: true, Data: profileResponse(r, p)})
 	case "DELETE":
 		if err := s.store.DeleteProfile(user.ID, id); err != nil {
 			writeError(w, http.StatusNotFound, "profile not found")

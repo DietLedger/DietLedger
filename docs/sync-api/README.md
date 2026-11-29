@@ -2,6 +2,8 @@
 
 **Backend snapshot:** `219f66b6e138a883a12fafad43d32934279d1351` (candidate; not a release). [Pinned Go source](https://github.com/DietLedger/DietLedger/tree/219f66b6e138a883a12fafad43d32934279d1351/sync-server). Verify your deployed build matches the reviewed behavior; `/api/about` reports a build label, not necessarily a commit. While the candidate is local, resolve pinned source links in the local checkout rather than assuming the commit is on GitHub. This documentation covers the implemented Go HTTP surface, including operator-only operations and known gaps. It is not a new versioned API or a mobile application.
 
+**Newer source contract:** [person diet assignment](personal-keys.md#person-diet-assignment) is documented for builds with migration `000038`; it is not part of the pinned snapshot or the older downloadable agent kit.
+
 | Start with | What it contains |
 | --- | --- |
 | [Personal keys](personal-keys.md) and [exact scopes](key-scopes.md) | Key-only discovery and owner-scoped personal access with no phone password, cookies, setup or refresh |

@@ -288,6 +288,8 @@ Track:
 
 ## Dietary Compliance
 
+The profile API can save one existing diet per person alongside existing personal goals. See the [person nutrition plan](specs/person-nutrition-targets-and-diet.md) for backend status and pending web and phone UI work.
+
 Analyze recipes and foods against dietary restrictions and goals. An editable **Diabetes-aware** starter dietary profile supports the opt-in **Diabetic** button under Recipes → Dietary Filters. Its defaults are a starting point; users are responsible for their own filter choices and can personalize targets under Nutrition → Diets → Dietary Profiles. The initial screen highlights recipes meeting a high-fiber target (14 g/1,000 kcal); sodium below 2,300 mg/day remains separate daily guidance, and individual per-serving limits are optional. Sources and limitations are shown in the dietary profile editor; the recipe filter section contains controls only. Operational errors and pending or unassessed status appear near recipe results, even with filters collapsed. This is nutrition-target screening, not medical certification or a universal diabetes eating plan; unknown nutrition never counts as a confirmed match. See `specs/diabetes-aware-dietary-filter.md`.
 
 ---

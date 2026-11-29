@@ -194,7 +194,7 @@ Examples:
 - dietary tags
 - nutrient thresholds
 
-Used for compliance analysis.
+Used for compliance analysis. A person profile can point to one optional, same-account dietary profile; more than one person can use the same diet. Removing a diet clears those links without changing personal goals or historical logs. A diet's thresholds and a person's saved goals are separate facts; assigning a diet does not overwrite or reinterpret personal targets.
 
 ---
 

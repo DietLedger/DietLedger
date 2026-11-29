@@ -89,12 +89,14 @@ The **Go handler** column names traceable symbols in the pinned backend. The rep
 
 ## Person profiles, food logs and measurements
 
+Profile API responses extend `PersonProfile` with `dietaryProfileId: string | null` for callers authorized to see the diet assignment. For personal keys, see [profile diet scopes](personal-keys.md#person-diet-assignment). The field is not part of portable transfer payloads.
+
 | Method | Path | Access | Query | Body | Result | Go handler | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/profiles` | Session | — | — | `200 Envelope<PersonProfile[]>` | `profilesRouter` | Caller-owned profiles, not login users or dietary profiles. |
-| POST | `/api/profiles` | Session | — | `CreateProfileRequest` | `201 Envelope<PersonProfile>` | `profilesRouter` | Name and sex required. |
+| POST | `/api/profiles` | Session | — | `CreateProfileRequest` | `201 Envelope<PersonProfile>` | `profilesRouter` | Name and sex required. Optional `dietaryProfileId` must identify an owned diet or be `null`. |
 | GET | `/api/profiles/{profileId}` | Session | — | — | `200 Envelope<PersonProfile>` | `profileItemRouter` | Caller-owned. |
-| PUT | `/api/profiles/{profileId}` | Session | — | `CreateProfileRequest` | `200 Envelope<PersonProfile>` | `profileItemRouter` | Full profile write; submit unchanged values to preserve them. |
+| PUT | `/api/profiles/{profileId}` | Session | — | `CreateProfileRequest` | `200 Envelope<PersonProfile>` | `profileItemRouter` | Full profile write, except omitted `dietaryProfileId` keeps the current assignment. Use `null` to clear it. Invalid or foreign IDs return 400 without changing targets or the assignment. |
 | DELETE | `/api/profiles/{profileId}` | Session | — | — | `200 OK` | `profileItemRouter` | Destructive: dependent log/measurements can be removed. |
 | GET | `/api/profiles/{profileId}/log` | Session | `date, startDate, endDate` | — | `200 Envelope<FoodLogEntry[]>` | `foodLogRouter` | Inclusive range wins when both bounds supplied; otherwise exact `date`, or all. |
 | POST | `/api/profiles/{profileId}/log` | Session | — | `CreateFoodLogRequest` | `201 Envelope<FoodLogEntry>` | `foodLogRouter` | Path profile is authoritative. Name, date, slot, source and positive servings. |
