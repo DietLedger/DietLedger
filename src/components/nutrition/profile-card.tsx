@@ -28,6 +28,7 @@ function getInitials(name: string) {
 
 interface ProfileCardProps {
   profile: NutritionProfileRecord;
+  dietName: string;
   latestWeight: WeightEntryRecord | undefined;
   onEdit: () => void;
   onDelete: () => void;
@@ -35,7 +36,7 @@ interface ProfileCardProps {
   index: number;
 }
 
-export function ProfileCard({ profile, latestWeight, onEdit, onDelete, onLogWeight, index }: ProfileCardProps) {
+export function ProfileCard({ profile, dietName, latestWeight, onEdit, onDelete, onLogWeight, index }: ProfileCardProps) {
   const { system } = useUnitSystem();
   const warningRef = useRef<HTMLDivElement>(null);
   const bmi = latestWeight ? calculateBMI(latestWeight.weightKg, profile.heightCm) : null;
@@ -86,6 +87,7 @@ export function ProfileCard({ profile, latestWeight, onEdit, onDelete, onLogWeig
               </div>
             </div>
             <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+              <div className="flex justify-between"><span>Diet</span><span>{dietName}</span></div>
               <div className="flex justify-between">
                 <span>Weight</span>
                 <span className="font-medium text-foreground">

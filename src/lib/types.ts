@@ -541,6 +541,7 @@ export type BmrEquation = 'auto' | 'mifflin' | 'harrisBenedict' | 'owen' | 'indi
 
 export interface NutritionProfileRecord {
   id: string;
+  revision?: string;
   name: string;
   sex: 'male' | 'female';
   birthDate: string | null;
@@ -551,6 +552,7 @@ export interface NutritionProfileRecord {
   bmrEquation?: BmrEquation;
   manualBmrValue?: number | null;
   calorieTarget?: number | null;
+  dietaryProfileId?: string | null;
   proteinGoalG?: number;
   carbsGoalG?: number;
   fatGoalG?: number;

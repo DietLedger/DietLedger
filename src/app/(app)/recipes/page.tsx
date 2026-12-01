@@ -35,7 +35,6 @@ import {
   type InstructionStep,
   type Ingredient,
   type IngredientGroup,
-  type InstructionGroup,
   type Recipe,
 } from '@/hooks/use-recipes';
 import { useCategories, useRecipeCategories, useCreateCategory, useDeleteCategory, useAssignCategory, useUnassignCategory, type CategoryNode } from '@/hooks/use-categories';
@@ -47,7 +46,7 @@ import { useRecipeImport } from '@/components/recipe/recipe-import-workflow';
 import { markdownDraftToBundle } from '@/lib/recipe-import-bundle';
 import Link from 'next/link';
 import { generateUUID } from '@/lib/utils';
-import { recipeNutrition, recipeMissingNutrients, emptyNutrition, serializeInstructions, type NutrientKeys } from '@/lib/recipe-types';
+import { recipeNutrition, recipeMissingNutrients, emptyNutrition, serializeInstructions, instructionSlots as computeInstructionSlots, type NutrientKeys } from '@/lib/recipe-types';
 import { searchFDAFoods } from '@/lib/fda-client';
 import { hasMeaningfulNutrition } from '@/lib/food-eligibility';
 import { computeRecipeGL, type GLResult } from '@/lib/glycemic-load';
@@ -128,10 +127,6 @@ type IngredientSlot =
   | { type: 'item'; ingredient: Ingredient }
   | { type: 'group'; group: IngredientGroup; items: Ingredient[] };
 
-type InstructionSlot =
-  | { type: 'item'; step: InstructionStep }
-  | { type: 'group'; group: InstructionGroup; items: InstructionStep[] };
-
 function computeIngredientSlots(ingredients: Ingredient[], groups: IngredientGroup[]): IngredientSlot[] {
   const slots: IngredientSlot[] = [];
   const renderedGroups = new Set<string>();
@@ -146,26 +141,6 @@ function computeIngredientSlots(ingredients: Ingredient[], groups: IngredientGro
         slots.push({ type: 'group', group, items: groupItems });
       } else {
         slots.push({ type: 'item', ingredient: ing });
-      }
-    }
-  }
-  return slots;
-}
-
-function computeInstructionSlots(steps: InstructionStep[], groups: InstructionGroup[]): InstructionSlot[] {
-  const slots: InstructionSlot[] = [];
-  const renderedGroups = new Set<string>();
-  for (const step of steps) {
-    if (!step.groupId) {
-      slots.push({ type: 'item', step });
-    } else if (!renderedGroups.has(step.groupId)) {
-      renderedGroups.add(step.groupId);
-      const group = groups.find(g => g.id === step.groupId);
-      if (group) {
-        const groupItems = steps.filter(s => s.groupId === step.groupId);
-        slots.push({ type: 'group', group, items: groupItems });
-      } else {
-        slots.push({ type: 'item', step });
       }
     }
   }
@@ -1659,7 +1634,7 @@ function RecipePage() {
                                 const isEditingThisGroup = editingGroupId === slot.group.id && editingGroupType === 'instruction';
                                 const isCollapsed = collapsedInstructionGroups.has(slot.group.id);
                                 return (
-                                  <div key={slot.group.id} className="border border-brand-200 rounded-lg overflow-hidden bg-brand-50/30">
+                                  <div key={`${slot.group.id}-${slot.items[0].id}`} className="border border-brand-200 rounded-lg overflow-hidden bg-brand-50/30">
                                     <div className="flex items-center gap-2 px-3 py-2 bg-brand-50 border-b border-brand-200">
                                       <button
                                         className="text-brand-600 hover:text-brand-800 shrink-0"

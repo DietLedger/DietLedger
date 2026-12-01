@@ -76,6 +76,13 @@ function parseDietaryProfile(p: DietaryProfileWire): DietaryProfileRecord {
   return { ...p, allergens: allergens as DietaryProfileRecord['allergens'], dietaryTags: dietaryTags as DietaryProfileRecord['dietaryTags'], nutrientThresholds };
 }
 
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 export class GoApiClient implements ApiClient {
   private baseUrl: string;
   private refreshFlight: Promise<AuthResult> | null = null;
@@ -128,12 +135,17 @@ export class GoApiClient implements ApiClient {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('dietledger:unauthorized'));
       }
-      throw new Error('Unauthorized');
+      const err = await res.json().catch(() => null);
+      throw new ApiRequestError('Unauthorized', res.status, typeof err?.code === 'string' ? err.code : undefined);
     }
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || `HTTP ${res.status}`);
+      throw new ApiRequestError(
+        typeof err?.error === 'string' && err.error ? err.error : `HTTP ${res.status}`,
+        res.status,
+        typeof err?.code === 'string' ? err.code : undefined,
+      );
     }
 
     const data: T = await res.json();
@@ -783,7 +795,7 @@ export class GoApiClient implements ApiClient {
   }
 
   async removeCategoryFromRecipe(recipeId: string, categoryId: string): Promise<void> {
-    await this.request('DELETE', `/api/recipes/${recipeId}/categories/${categoryId}`);
+    await this.request('DELETE', `/api/recipes/${encodeURIComponent(recipeId)}/categories?categoryId=${encodeURIComponent(categoryId)}`);
   }
 
   async getCategoryDescendants(categoryId: string): Promise<string[]> {
@@ -901,8 +913,8 @@ export class GoApiClient implements ApiClient {
     return this.unwrap(resp);
   }
 
-  async deleteMealGroup(id: string): Promise<void> {
-    await this.request('DELETE', `/api/meal-plans/_/groups?id=${id}`);
+  async deleteMealGroup(planId: string, id: string): Promise<void> {
+    await this.request('DELETE', `/api/meal-plans/${encodeURIComponent(planId)}/groups?id=${encodeURIComponent(id)}`);
   }
 
   // ── Grocery Checklists ───────────────────────────────────────────
@@ -955,7 +967,7 @@ export class GoApiClient implements ApiClient {
 
   async updateNutritionProfile(
     id: string,
-    data: Partial<Omit<NutritionProfileRecord, 'id' | 'createdAt' | 'updatedAt'>>
+    data: Partial<Omit<NutritionProfileRecord, 'id' | 'createdAt' | 'updatedAt'>> & { expectedRevision?: string }
   ): Promise<NutritionProfileRecord> {
     const resp = await this.request<{ ok: boolean; data: NutritionProfileRecord }>('PUT', `/api/profiles/${id}`, data);
     return this.unwrap(resp);
@@ -996,15 +1008,16 @@ export class GoApiClient implements ApiClient {
   }
 
   async updateFoodLogEntry(
+    profileId: string,
     id: string,
-    data: Partial<Omit<FoodLogEntryRecord, 'id' | 'createdAt' | 'updatedAt'>>
+    data: Omit<FoodLogEntryRecord, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>
   ): Promise<FoodLogEntryRecord> {
-    const resp = await this.request<{ ok: boolean; data: FoodLogEntryRecord }>('PUT', `/api/log/${id}`, data);
+    const resp = await this.request<{ ok: boolean; data: FoodLogEntryRecord }>('PUT', `/api/profiles/${encodeURIComponent(profileId)}/log/${encodeURIComponent(id)}`, data);
     return this.unwrap(resp);
   }
 
-  async deleteFoodLogEntry(id: string): Promise<void> {
-    await this.request('DELETE', `/api/log/${id}`);
+  async deleteFoodLogEntry(profileId: string, id: string): Promise<void> {
+    await this.request('DELETE', `/api/profiles/${encodeURIComponent(profileId)}/log/${encodeURIComponent(id)}`);
   }
 
   // ── Weight Entries ───────────────────────────────────────────────
@@ -1029,15 +1042,16 @@ export class GoApiClient implements ApiClient {
   }
 
   async updateWeightEntry(
+    profileId: string,
     id: string,
     data: Partial<Omit<WeightEntryRecord, 'id' | 'createdAt' | 'updatedAt'>>
   ): Promise<WeightEntryRecord> {
-    const resp = await this.request<{ ok: boolean; data: WeightEntryRecord }>('PUT', `/api/weight/${id}`, data);
+    const resp = await this.request<{ ok: boolean; data: WeightEntryRecord }>('PUT', `/api/profiles/${encodeURIComponent(profileId)}/weight/${encodeURIComponent(id)}`, data);
     return this.unwrap(resp);
   }
 
-  async deleteWeightEntry(id: string): Promise<void> {
-    await this.request('DELETE', `/api/weight/${id}`);
+  async deleteWeightEntry(profileId: string, id: string): Promise<void> {
+    await this.request('DELETE', `/api/profiles/${encodeURIComponent(profileId)}/weight/${encodeURIComponent(id)}`);
   }
 
   // ── Custom Foods ─────────────────────────────────────────────────

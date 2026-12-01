@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { TemplateRecord, TemplateSection } from '@/lib/types';
-import { recipeNutrition, recipeMissingNutrients } from '@/lib/recipe-types';
+import { recipeNutrition, recipeMissingNutrients, instructionSlots } from '@/lib/recipe-types';
 import { CustomNutritionNotice } from '@/components/recipe/custom-nutrition-editor';
 import NutritionLabel, { type NutritionData } from '@/components/nutrition-label';
 
@@ -294,19 +294,7 @@ function InstructionsSection({
   };
   const showNumbers = section.style.showStepNumbers !== false;
 
-  const grouped = new Map<string, InstructionStep[]>();
-  const ungrouped: InstructionStep[] = [];
-
-  for (const step of recipe.instructionSteps) {
-    if (step.groupId) {
-      const list = grouped.get(step.groupId) || [];
-      list.push(step);
-      grouped.set(step.groupId, list);
-    } else {
-      ungrouped.push(step);
-    }
-  }
-
+  const slots = instructionSlots(recipe.instructionSteps, recipe.instructionGroups);
   let globalIdx = 0;
 
   return (
@@ -314,31 +302,17 @@ function InstructionsSection({
       <h3 style={{ margin: '0 0 4px 0', fontSize: 'inherit', fontWeight: 600, color: theme.primaryColor }}>
         Instructions
       </h3>
-      {recipe.instructionGroups.map((group) => {
-        const steps = grouped.get(group.id);
-        if (!steps || steps.length === 0) return null;
+      {slots.map((slot) => {
+        const steps = slot.type === 'group' ? slot.items : [slot.step];
         return (
-          <div key={group.id} style={{ marginBottom: 8 }}>
-            <div style={{ fontWeight: 600, fontStyle: 'italic', marginBottom: 2, fontSize: '0.95em' }}>
-              {group.title}
-            </div>
+          <div key={steps[0].id} style={{ marginBottom: 8 }}>
+            {slot.type === 'group' && <div style={{ fontWeight: 600, fontStyle: 'italic', marginBottom: 2, fontSize: '0.95em' }}>{slot.group.title}</div>}
             <ol style={{ margin: 0, paddingLeft: showNumbers ? 18 : 0, listStyle: showNumbers ? 'decimal' : 'none' }}>
-              {steps.map((step) => {
-                const idx = globalIdx++;
-                return <li key={step.id} value={showNumbers ? idx + 1 : undefined}>{step.text}</li>;
-              })}
+              {steps.map((step) => <li key={step.id} value={showNumbers ? ++globalIdx : undefined}>{step.text}</li>)}
             </ol>
           </div>
         );
       })}
-      {ungrouped.length > 0 && (
-        <ol style={{ margin: 0, paddingLeft: showNumbers ? 18 : 0, listStyle: showNumbers ? 'decimal' : 'none' }}>
-          {ungrouped.map((step) => {
-            const idx = globalIdx++;
-            return <li key={step.id} value={showNumbers ? idx + 1 : undefined}>{step.text}</li>;
-          })}
-        </ol>
-      )}
       {recipe.instructionSteps.length === 0 && (
         <div style={{ opacity: 0.5, fontStyle: 'italic' }}>No instructions added</div>
       )}

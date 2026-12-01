@@ -32,6 +32,8 @@ import { useAppSettings } from '@/hooks/use-settings';
 import { DEFAULT_MEAL_SLOT_TIMES, type MealSlotTimes } from '@/lib/types';
 import { useRecipes } from '@/hooks/use-recipes';
 import { exportNutritionDashboard } from '@/lib/pdf-export';
+import { PERSON_TARGETS } from '@/lib/person-targets';
+import { nutrientUnit } from '@/components/dietary/nutrient-units';
 
 export default function NutritionPage() {
   return (
@@ -61,19 +63,18 @@ function NutritionDashboard() {
   const exportRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
 
-  const { profiles: dietaryProfiles, activeProfileId: activeDietaryProfileId } = useDietaryProfiles();
+  const { profiles: dietaryProfiles, isLoading: dietsLoading, isFetching: dietsFetching, isError: dietsError } = useDietaryProfiles();
+  const dietsPending = dietsLoading || dietsFetching;
   const { data: appSettings } = useAppSettings();
   const defaultMealSlotTimes = appSettings?.defaultMealSlotTimes ?? DEFAULT_MEAL_SLOT_TIMES;
   const { data: recipes = [] } = useRecipes();
-  const activeDietaryProfile = useMemo(
-    () => dietaryProfiles.find((p) => p.id === activeDietaryProfileId) ?? null,
-    [dietaryProfiles, activeDietaryProfileId]
-  );
-
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId),
     [profiles, activeProfileId]
   );
+  const activeDietaryProfile = !dietsPending && !dietsError && activeProfile?.dietaryProfileId
+    ? dietaryProfiles.find(p => p.id === activeProfile.dietaryProfileId) ?? null
+    : null;
 
   useEffect(() => {
     if (searchParams.get('action') === 'addfood') {
@@ -116,12 +117,12 @@ function NutritionDashboard() {
     return foodLog.filter((e) => e.date >= startStr && e.date <= endStr);
   }, [foodLog, period, selectedDate]);
 
+  const alertDate = period === 'today' || period === 'day'
+    ? formatDateForDB(periodDates.start)
+    : formatDateForDB(new Date());
   const todayEntries = useMemo(() => {
-    const dateStr = period === 'today' || period === 'day'
-      ? formatDateForDB(periodDates.start)
-      : formatDateForDB(new Date());
-    return foodLog.filter((e) => e.date === dateStr);
-  }, [foodLog, period, periodDates]);
+    return foodLog.filter((e) => e.date === alertDate);
+  }, [foodLog, alertDate]);
 
   const caloriesToday = useMemo(
     () => todayEntries.reduce((sum, e) => sum + e.calories, 0),
@@ -245,8 +246,10 @@ function NutritionDashboard() {
   const handleExportPdf = useCallback(async () => {
     if (!exportRef.current) return;
     const periodLabels: Record<Period, string> = { today: 'Today', week: 'This Week', month: 'This Month', year: 'This Year', day: '' };
-    const { start, end } = getPeriodDates(period);
-    const dateRange = period === 'today'
+    const { start, end } = periodDates;
+    const startDate = formatDateForDB(start);
+    const endDate = formatDateForDB(end);
+    const dateRange = startDate === endDate
       ? start.toLocaleDateString()
       : `${start.toLocaleDateString()} – ${end.toLocaleDateString()}`;
     const blob = await exportNutritionDashboard(exportRef.current, {
@@ -259,10 +262,10 @@ function NutritionDashboard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `nutrition-${period}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    a.download = `nutrition-${period}-${startDate}${startDate === endDate ? '' : `-to-${endDate}`}.pdf`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [period]);
+  }, [period, periodDates, activeProfile, activeDietaryProfile]);
 
   return (
     <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
@@ -296,7 +299,24 @@ function NutritionDashboard() {
       </div>
 
       <div ref={exportRef}>
-        <ThresholdAlerts entries={todayEntries} dietaryProfile={activeDietaryProfile} />
+        {activeProfile && <div className="mb-4 text-sm space-y-2">
+          <p>Diet: {activeProfile.dietaryProfileId ? (dietsPending ? 'Loading diet…' : activeDietaryProfile?.name ?? 'Diet unavailable') : 'No diet assigned'}</p>
+          <div><h2 className="font-medium">Personal targets</h2>
+            {activeProfile.calorieTarget != null && <p>Calorie target: {activeProfile.calorieTarget} kcal/day</p>}
+            {activeProfile.goalWeightKg != null && <p>Goal weight: {activeProfile.goalWeightKg} kg{activeProfile.goalDate ? ` by ${activeProfile.goalDate}` : ''}</p>}
+            {PERSON_TARGETS.map(([key, label, unit]) => activeProfile[key] != null && <p key={key}>{label}: {activeProfile[key]} {unit}/day</p>)}
+            {activeProfile.calorieTarget == null && <p>Calories use a calculated or default value; no personal calorie target saved.</p>}
+          </div>
+          {activeDietaryProfile && <div><h2 className="font-medium">Configured diet limits</h2>
+            {activeDietaryProfile.nutrientThresholds.map((t, i) => <div key={`${t.nutrient}-${i}`}>
+              {t.dailyMax != null && <p>{t.nutrient} daily maximum: {t.dailyMax} {nutrientUnit(t.nutrient)}/day</p>}
+              {t.perMealMax != null && <p>{t.nutrient} maximum per current recipe serving: {t.perMealMax} {nutrientUnit(t.nutrient)}</p>}
+              {t.per1000KcalMin != null && <p>{t.nutrient} minimum per 1,000 kcal: {t.per1000KcalMin} {nutrientUnit(t.nutrient)}</p>}
+            </div>)}
+            {!activeDietaryProfile.nutrientThresholds.some(t => t.dailyMax != null || t.perMealMax != null || t.per1000KcalMin != null) && <p>No diet limits configured.</p>}
+          </div>}
+        </div>}
+        <ThresholdAlerts entries={todayEntries} profile={activeProfile} date={alertDate} dietaryProfile={activeDietaryProfile} />
 
         {activeDietaryProfile && (
           <div className="mb-4 flex flex-wrap gap-1.5">

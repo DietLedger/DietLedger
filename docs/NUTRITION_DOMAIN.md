@@ -240,7 +240,7 @@ A recipe can explicitly use authoritative `customNutrition` instead of deriving 
 
 Divide custom totals by current yield for per-serving values. Changing yield redistributes fixed whole-recipe facts; scaling the complete recipe scales its totals. A linked recipe ingredient consumes the existing whole-recipe multiplier of the authoritative child totals. Its snapshot also retains the child's missing-nutrient list; regular parents propagate the union of missing ingredient nutrients rather than representing those values as measured zeros. Ingredient edits do not silently replace a published analysis, and recipe updates do not rewrite historical food-log snapshots.
 
-Missing label nutrients are unreported rather than measured zero. The canonical numeric model uses zero placeholders alongside explicit missing metadata; display a source/missing notice. Preserve unsupported source nutrients and original %DV in the label text. Converting a printed %DV to an amount requires a cited source-era DV and disclosure that rounded percentages yield approximate amounts—not a modern-DV reinterpretation. The December 2010 family-meals extraction uses historical calcium 1,000 mg and iron 18 mg DVs, verified in [FDA's legacy nutrition-labeling database guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/guidance-industry-guide-developing-and-using-data-bases-nutrition-labeling).
+Missing label nutrients are unreported rather than measured zero. The canonical numeric model uses zero placeholders alongside explicit missing metadata; display a source/missing notice. Independent clients read totals from `customNutrition.nutrients` and completeness from the outer `missingNutrients`, after validating `basis: "recipeTotal"`; the wrapper itself is not a flattened nutrient snapshot. Plan-to-diary logging requires at least one known nutrient, not merely a known portion multiplier. Entirely unknown facts must not become a confirmed all-zero log. Explicit known zeros remain usable; partial recorded facts must be labeled incomplete. The existing scalar food-log API cannot preserve every unknown-versus-zero distinction after reload (tracked separately as backend issue #11). Preserve unsupported source nutrients and original %DV in the label text. Converting a printed %DV to an amount requires a cited source-era DV and disclosure that rounded percentages yield approximate amounts—not a modern-DV reinterpretation. The December 2010 family-meals extraction uses historical calcium 1,000 mg and iron 18 mg DVs, verified in [FDA's legacy nutrition-labeling database guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/guidance-industry-guide-developing-and-using-data-bases-nutrition-labeling).
 
 See `specs/custom-recipe-nutrition.md`. This explicitly authorized workflow supersedes the earlier whole-recipe-label deferral; ingredient-level unconfirmed supplied facts still require their separate review workflow.
 
@@ -300,7 +300,9 @@ When a recipe changes:
 
 Existing food log entries do not automatically change.
 
-This behavior is intentional.
+This behavior is intentional. Persisted nutrients already describe the consumed amount: a 450 kcal, 1.5-serving entry is still 450 kcal when renamed, not 675 kcal. Metadata-only full snapshot writes retain source identity, portion context and original precision. Ordinary quantity corrections scale once by the new/old portion ratio. The existing authoritative custom-recipe rule is distinct: deliberately changing a custom recipe's source or portion uses current server-owned totals; clients must label and preview that basis, not promise historical-ratio scaling and then display a different persisted value.
+
+Reusable custom-food facts are per 100 g. Manual diary nutrition with no known gram weight must not be automatically copied into that catalog as if its serving were 100 g. Explicit reusable-food saves require a real gram basis and normalize exactly once. Ambiguous historical custom-food rows cannot be repaired by guessing their original weight and are not automatically rewritten.
 
 ---
 
@@ -466,6 +468,10 @@ Goals are used for:
 - progress tracking
 - dashboard reporting
 - nutrition insights
+
+Profile PUT is a full write for existing personal fields. Clients must preserve fields not edited by their form; omitting an optional nutrient target clears it rather than leaving it unchanged. Only `dietaryProfileId` has special omission-preserves/null-clears semantics. A web edit must not erase targets entered by a phone client, and explicit blank target inputs clear only those targets. Saved targets remain visible without food-log entries and are separate from calculated/default calorie guidance.
+
+Nutrition views resolve the selected person's persisted diet, not an unrelated transient diet selection. Changing people switches goals and diet together. No assignment means no diet; a failed or pending assigned-diet read cannot substitute another person's diet or stale dietary guidance. Personal targets and diet thresholds are labeled separately rather than merged into a hidden precedence rule. Recipe discovery retains its independent filter selection. Current editors additionally submit the profile revision captured with the draft and retain inputs on a conflict instead of overwriting another client's changes. Foreground phone refresh rereads targets, assignment, diet and diary; this is not a promise of realtime synchronization. See `specs/web-mobile-contract-sync.md` and `specs/web-mobile-sync-followup.md`.
 
 ---
 
