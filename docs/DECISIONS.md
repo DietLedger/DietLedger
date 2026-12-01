@@ -958,6 +958,24 @@ Use expiring, explicitly granted credentials in a new digest-only PostgreSQL rel
 
 ---
 
+# ADR: Conditional profile edits and server-owned atomic group removal
+
+## Status
+
+Accepted for the owner-authorized cross-client audit repairs; implementation is a local candidate, not a deployment or release.
+
+## Decision and rationale
+
+Keep PostgreSQL authoritative and use the existing profile update timestamp as an opaque API revision. Current clients submit the revision captured with their editor draft; Go performs an atomic owner-scoped compare-and-swap and returns 409 on conflict without changing fields. A deliberate reload/review is required to replace a conflicted draft. No background synchronization, conflict-resolution engine, new version table or persistence layer is needed. Preserve optional-precondition compatibility for old clients, explicitly disclosing that legacy unconditioned writers and older servers cannot provide the same conflict guarantee.
+
+Use one server-owned, parent-scoped transaction for meal-group removal and ungrouping. The existing schema has no group-reference foreign key, so a client fan-out followed by a placeholder-parent delete is neither correct nor atomic. Reuse the Go store and relationship locks instead of adding a new bulk API or assuming a database cascade exists.
+
+## Consequences
+
+Both clients must keep snapshot revision metadata separate from editable values, preserve conflicted inputs and never silently replay against a new revision. Normal diary corrections preserve consumed snapshots; current authoritative custom-recipe facts are used only under the existing explicit source/portion-change rule. Route/DTO adapter tests and actual Go dispatch/transaction regressions supplement generated contract freshness; equal archives alone do not establish complete client compatibility. See `specs/web-mobile-sync-followup.md`.
+
+---
+
 # Future Decision Guidelines
 
 Before creating a new architectural decision:

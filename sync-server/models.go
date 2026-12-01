@@ -587,6 +587,7 @@ type CreateProfileRequest struct {
 	PotassiumGoalMg *float64 `json:"potassiumGoalMg,omitempty"`
 
 	DietaryProfileID json.RawMessage `json:"dietaryProfileId,omitempty"`
+	ExpectedRevision *string         `json:"expectedRevision,omitempty"`
 }
 
 type CreateFoodLogRequest struct {

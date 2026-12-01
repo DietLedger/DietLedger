@@ -1,8 +1,10 @@
 # Go wire type reference
 
-Generated from the pinned Go DTO declarations by `scripts/build-sync-api-kit.py`. Use with [HTTP operations](operations.md) and [workflow rules](workflows.md). Types alone do not imply requiredness, validation, or update semantics.
+Generated from the reviewed working-tree Go DTO declarations by `scripts/build-sync-api-kit.py`. Use with [HTTP operations](operations.md) and [workflow rules](workflows.md). Types alone do not imply requiredness, validation, or update semantics.
 
 `*T` is a nullable Go pointer; `[]T` is an array that can be null when nil. `omitempty` may omit a zero/empty value during encoding; it does not specify whether a caller must send a field. `time.Time` encodes an RFC 3339 string, `json.RawMessage` is a raw JSON value, and `interface{}` holds route-specific JSON. `string` fields with embedded JSON stay strings on the wire. Hidden (`json:"-"`) and Go-internal fields are not listed. Inline request/response shapes are in the operation catalog.
+
+`personProfileResponse` flattens embedded `PersonProfile` fields. Its `dietaryProfileId` is `**string` with `omitempty`: a nil outer pointer omits the key; a non-nil outer pointer with nil inner pointer emits `null`; otherwise it emits the assigned string. Sessions see the field; personal keys require both `profiles:read` and `dietary:read`, including write responses. Hidden `PersonProfile.DietaryProfileID` never appears in portable records. `CreateProfileRequest.dietaryProfileId` uses `json.RawMessage`: omission preserves the assignment on PUT, explicit `null` clears, an owned ID assigns. Other omitted optional profile targets do not share that preservation rule: profile PUT otherwise replaces editable fields. The HTTP wrapper also supplies opaque `revision`; retain the editor-open value and send it as `CreateProfileRequest.expectedRevision` on PUT. Stale saves return 409 with `code:profile_conflict`, no state change and no automatic retry. Omitted/null preconditions keep legacy behavior; older servers without `revision` are compatible but not conflict-protected.
 
 ## `APIResponse`
 
@@ -640,6 +642,8 @@ Source: `sync-server/models.go`.
 | `calciumGoalMg` | `*float64` | yes |
 | `ironGoalMg` | `*float64` | yes |
 | `potassiumGoalMg` | `*float64` | yes |
+| `dietaryProfileId` | `json.RawMessage` | yes |
+| `expectedRevision` | `*string` | yes |
 
 ## `CreateRecipeRequest`
 
@@ -1581,6 +1585,39 @@ Source: `sync-server/dietary_assessment.go`.
 | `perMealMax` | `*float64` | yes |
 | `per1000KcalMin` | `*float64` | yes |
 | `alertLevel` | `string` | no |
+
+## `personProfileResponse`
+
+Source: `sync-server/profile_diet.go`.
+
+| JSON field | Go type | Omit empty on encode |
+| --- | --- | --- |
+| `id` | `string` | no |
+| `userId` | `string` | no |
+| `name` | `string` | no |
+| `sex` | `string` | no |
+| `birthDate` | `*string` | yes |
+| `heightCm` | `*float64` | yes |
+| `activityLevel` | `string` | no |
+| `goalWeightKg` | `*float64` | yes |
+| `goalDate` | `*string` | yes |
+| `bmrEquation` | `*string` | yes |
+| `manualBmrValue` | `*float64` | yes |
+| `calorieTarget` | `*float64` | yes |
+| `proteinGoalG` | `*float64` | yes |
+| `carbsGoalG` | `*float64` | yes |
+| `fatGoalG` | `*float64` | yes |
+| `fiberGoalG` | `*float64` | yes |
+| `sodiumMaxMg` | `*float64` | yes |
+| `sugarMaxG` | `*float64` | yes |
+| `vitaminDGoalUg` | `*float64` | yes |
+| `calciumGoalMg` | `*float64` | yes |
+| `ironGoalMg` | `*float64` | yes |
+| `potassiumGoalMg` | `*float64` | yes |
+| `createdAt` | `time.Time` | no |
+| `updatedAt` | `time.Time` | no |
+| `revision` | `string` | no |
+| `dietaryProfileId` | `**string` | yes |
 
 ## `personalKeyAccount`
 

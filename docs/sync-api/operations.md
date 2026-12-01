@@ -4,7 +4,7 @@ See [connection and sessions](connection.md), [workflows and constraints](workfl
 
 **Access**: `Public` = no credentials; `Optional` = valid Bearer adds privileges, invalid/absent is anonymous; `Session` = Bearer required (also subject to ownership); `Admin` = Bearer and server-confirmed administrator; `Origin` = configured Origin and POST; `Cookie` = configured Origin and CSRF header, see session protocol; `PersonalKey` = personal-key Bearer only. For exact operations usable by either a session or a scoped personal key, see [personal key scopes](key-scopes.md). Access labels do not substitute for row-level authorization. `Envelope<T>` means `{"ok":true,"data":...}`, `OK` means `{"ok":true}`, `Page<T>` means a bare `PaginatedResponse` containing a `T[]` in `data`. Other results are bare JSON unless wrapped. Shapes use JSON keys and Go type names. Statuses shown are success statuses unless the row expressly documents an unavailable operation. See [common and workflow-specific errors](connection.md#http-conventions).
 
-The **Go handler** column names traceable symbols in the pinned backend. The repository/commit and lookup instructions are in [Start here](README.md); named DTOs link by name to the bundled wire type reference, not to frontend types.
+The **Go handler** column names traceable symbols in the reviewed working tree. Its exact fingerprint, base-commit context and lookup instructions are in [Start here](README.md); named DTOs refer to the bundled wire type reference, not frontend types. Static catalog checks do not prove every nested dispatch: focused adapter/handler tests remain required. `response` in the machine catalog describes the session path unless access says otherwise; `personalKeyResponse`, where present, overrides it only for the exact authorized key path.
 
 ## Service and sessions
 
@@ -89,14 +89,14 @@ The **Go handler** column names traceable symbols in the pinned backend. The rep
 
 ## Person profiles, food logs and measurements
 
-Profile API responses extend `PersonProfile` with `dietaryProfileId: string | null` for callers authorized to see the diet assignment. For personal keys, see [profile diet scopes](personal-keys.md#person-diet-assignment). The field is not part of portable transfer payloads.
+Profile API responses use the Go `personProfileResponse` wrapper, embedding `PersonProfile` and adding `dietaryProfileId` only for callers authorized to see the diet assignment. For authorized callers it is present as a string or explicit `null`; without both personal-key read scopes it is omitted. The hidden `PersonProfile.DietaryProfileID` field is not serialized by other APIs or portable transfers. For personal keys, see [profile diet scopes](personal-keys.md#person-diet-assignment).
 
 | Method | Path | Access | Query | Body | Result | Go handler | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/profiles` | Session | — | — | `200 Envelope<PersonProfile[]>` | `profilesRouter` | Caller-owned profiles, not login users or dietary profiles. |
-| POST | `/api/profiles` | Session | — | `CreateProfileRequest` | `201 Envelope<PersonProfile>` | `profilesRouter` | Name and sex required. Optional `dietaryProfileId` must identify an owned diet or be `null`. |
-| GET | `/api/profiles/{profileId}` | Session | — | — | `200 Envelope<PersonProfile>` | `profileItemRouter` | Caller-owned. |
-| PUT | `/api/profiles/{profileId}` | Session | — | `CreateProfileRequest` | `200 Envelope<PersonProfile>` | `profileItemRouter` | Full profile write, except omitted `dietaryProfileId` keeps the current assignment. Use `null` to clear it. Invalid or foreign IDs return 400 without changing targets or the assignment. |
+| GET | `/api/profiles` | Session | — | — | `200 Envelope<personProfileResponse[]>` | `profilesRouter` | Caller-owned profiles, not login users or dietary profiles; diet field follows response scopes above. |
+| POST | `/api/profiles` | Session | — | `CreateProfileRequest` | `201 Envelope<personProfileResponse>` | `profilesRouter` | Name and sex required. Optional `dietaryProfileId` must identify an owned diet or be `null`; response field follows caller scopes above. |
+| GET | `/api/profiles/{profileId}` | Session | — | — | `200 Envelope<personProfileResponse>` | `profileItemRouter` | Caller-owned; diet field follows response scopes above. |
+| PUT | `/api/profiles/{profileId}` | Session | — | `CreateProfileRequest` | `200 Envelope<personProfileResponse>` | `profileItemRouter` | Full profile write, except omitted `dietaryProfileId` keeps the current assignment. Use `null` to clear it. Send the editor's original `revision` as `expectedRevision`; stale returns 409 with `code:profile_conflict` and no changes; omitted precondition retains legacy behavior. Invalid or foreign IDs return 400 without changing targets or the assignment; response field follows caller scopes above. |
 | DELETE | `/api/profiles/{profileId}` | Session | — | — | `200 OK` | `profileItemRouter` | Destructive: dependent log/measurements can be removed. |
 | GET | `/api/profiles/{profileId}/log` | Session | `date, startDate, endDate` | — | `200 Envelope<FoodLogEntry[]>` | `foodLogRouter` | Inclusive range wins when both bounds supplied; otherwise exact `date`, or all. |
 | POST | `/api/profiles/{profileId}/log` | Session | — | `CreateFoodLogRequest` | `201 Envelope<FoodLogEntry>` | `foodLogRouter` | Path profile is authoritative. Name, date, slot, source and positive servings. |

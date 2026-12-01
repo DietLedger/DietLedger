@@ -37,7 +37,7 @@ Generated from the approved scoped personal-key spec. Use with [personal keys](p
 | `books:write` | PUT | `/api/books/{bookId}/items/reorder`, `/api/chapters/{chapterId}/items/reorder` |
 | `books:write` | POST | `/api/chapter-recipes/{chapterRecipeId}/move`, `/api/pages/{pageId}/move`, `/api/pages/{pageId}/to-book`, `/api/pages/{pageId}/to-chapter` |
 | `sharing:read` | GET | `/api/share`, `/api/share/{shareToken}`, `/api/community`, `/api/community/categories`, `/api/custom-foods/community` |
-| `sharing:publish` | POST | `/api/share`, `/api/custom-foods/{foodId}/share` (latter requires the key-path correction below) |
+| `sharing:publish` | POST | `/api/share`, `/api/custom-foods/{foodId}/share` (owner-only publication on the exact key route) |
 | `sharing:publish` | PUT, DELETE | `/api/share/{shareId}` |
 | `transfer:export` | GET | `/api/recipe-bundles/candidates` |
 | `transfer:export` | POST | `/api/recipe-bundles/export`, `/api/recipe-bundles/owner-backup` |
