@@ -44,14 +44,19 @@ test('only the web service inherits the package-manager-free Node runtime stage'
 test('Node runtime base enforces reviewed fixed Alpine library minimums', () => {
   const base = stage('base').body;
   assert.match(base, /apk add --no-cache --upgrade/);
-  for (const minimum of ['musl>=1.2.6-r3', 'musl-utils>=1.2.6-r3', 'zlib>=1.4-r0', 'libcrypto3>=3.5.9-r1', 'libssl3>=3.5.9-r1']) {
+  for (const minimum of ['musl>=1.2.6-r3', 'musl-utils>=1.2.6-r3', 'zlib>=1.4-r0', 'libcrypto3>=3.5.10-r0', 'libssl3>=3.5.10-r0']) {
     assert.ok(base.includes(minimum), `missing reviewed fix floor ${minimum}`);
   }
 });
 
-test('API preserves pinned Go compiler and patches existing zlib without role or entrypoint changes', () => {
+test('API preserves pinned Go compiler and patches existing runtime libraries without role or entrypoint changes', () => {
   assert.match(api, /FROM golang:1\.27\.4-alpine@sha256:[a-f0-9]{64}/);
-  assert.match(api, /apk (?:add --no-cache --upgrade|add --upgrade --no-cache)[^\n]*['"]zlib>=1\.4-r0['"]/);
+  const runtime = api.split(/^FROM alpine:3\.23@sha256:[a-f0-9]{64}\s*$/m)[1];
+  assert.ok(runtime, 'preserve pinned Alpine API runtime');
+  assert.match(runtime, /apk (?:add --no-cache --upgrade|add --upgrade --no-cache)/);
+  for (const minimum of ['zlib>=1.4-r0', 'libcrypto3>=3.5.10-r0', 'libssl3>=3.5.10-r0']) {
+    assert.ok(runtime.includes(minimum), `missing API runtime fix floor ${minimum}`);
+  }
   assert.match(api, /USER apiuser/);
   assert.match(api, /ENTRYPOINT \["dietledger-api"\]/);
 });

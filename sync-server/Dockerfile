@@ -22,8 +22,9 @@ FROM alpine:3.23@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb
 ARG BUILD_VERSION=dev
 LABEL org.opencontainers.image.version=${BUILD_VERSION}
 
-# Same-branch zlib security update; retains the existing libz ABI and packages.
-RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' && \
+# Same-branch security updates; retain existing zlib/OpenSSL ABIs and packages.
+RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && \
     apk --no-cache add ca-certificates tzdata wget
 RUN adduser -D -s /bin/sh apiuser
 

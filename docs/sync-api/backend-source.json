@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
   "baseRevision": "83285f5efb8460327bce1eeba52d4999e87457f2",
-  "sourceSha256": "9b45e1c73be7583f1c78d729c85e9aea034c7a11ac076c2a128da17f133ce9b3",
+  "sourceSha256": "efa1ab8332d3a6f6f4eec84935ceceb000fa78efebafd4ea2158de319496bced",
   "files": {
     "sync-server/.dockerignore": "e84401c6165f61833e306c84d426841eed97ddf413c59203b19a7b412fe82693",
     "sync-server/DUPLICATE_BOOK_IMPORT.md": "1bfe3d79d15a8c2869164b86b90410ddc4a458ecde89d5d14502f723df3793ed",
-    "sync-server/Dockerfile": "f0dd8084422b5bc28498fcfc0edbdd2ffa47ad8e271e3530fa3d10e3263ffa98",
+    "sync-server/Dockerfile": "b68cd2c5dff845059450c7069a1b6cf3cf8c3d9f8464f61671e9833f4294f1d1",
     "sync-server/Makefile": "29b5b42ec73d0ff9e5b28b3c769d70b83130e134ffdd0956b542e5c348c2d328",
     "sync-server/auth.go": "2c88421dbf649152f5564a16c34a5a8ae206aa7bdce9b13c3a482295f1703190",
     "sync-server/auth_http.go": "90a33f9d479d38c2a8527b623e5044328d7f17852efd91c7d61e0f7968ac4e3d",

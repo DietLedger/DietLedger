@@ -1,5 +1,27 @@
 # Owned web/setup OpenSSL patch
 
+## Beta.179 publication-gate follow-up
+
+The owner reported four HIGH OpenSSL findings in beta.179 publication run `46790115850` and authorized fixing them. The failed artifact is the API's Alpine 3.23.8 runtime: `libcrypto3` and `libssl3` 3.5.9-r0 are affected by CVE-2026-107494 and CVE-2026-124709; Trivy reports 3.5.10-r0 as fixed. The web runtime upgraded to 3.5.10-r0 and passed. No application packages or release assets were published by the failed run.
+
+Acceptance: enforce same-branch `libcrypto3>=3.5.10-r0` and `libssl3>=3.5.10-r0` on both existing web/API runtime paths, retain pinned base/compiler images, users/entrypoints and all scanner gates, and verify actual package versions plus a fresh HIGH/CRITICAL scan. Add focused failing runtime-image contracts before changing Dockerfiles. No new services, scanner exemptions, live stack/database/device operations or private script changes.
+
+The existing beta.179 tag remains immutable. Prepare beta.180 using ordinary commit/PR/tag operations and the existing protected publication workflow, retaining human environment approvals. Updating the tracked API Dockerfile changes the reviewed backend inventory even though Go/API behavior is unchanged: inspect that sole backend-file diff, explicitly refresh the inventory and deterministic kit, and record the new source/archive fingerprints. Leave the PhoneApps working tree intact; its later handoff must replace the copied kit/provenance with the exact new upstream archive instead of falsely claiming its older bytes match.
+
+### Verified correction
+
+Focused runtime-image contracts were observed RED for both missing OpenSSL floors (two failures, three passes), then GREEN. All 30 release/image/Compose/lint-policy contracts, 24 executable Gitleaks regressions and 18 generator tests pass; strict source freshness, deterministic regeneration, clean-source scanning and the PhoneApps verifier against a fresh temporary kit/provenance fixture pass. PhoneApps itself remains untouched. The reviewed inventory diff contains only the Dockerfile checksum and aggregate source fingerprint; no Go/API behavior changed.
+
+Both corrected linux/amd64 beta.180 images built successfully in 85.665 seconds. Stopped-fixture package databases verify `libcrypto3` and `libssl3` 3.5.10-r0 in both. Exact local image IDs:
+
+- web: `sha256:5c1ab2d06b16cec5eab48a2f4681e3c5d3c583f951446ef117141e518de2d720`
+- API: `sha256:f14909a7a4372086890215eddf711e5e9692c3a3a6231d33d4f4f3ee72b85fcb`
+
+The existing digest-pinned Trivy 0.69.3, using a freshly downloaded database and the unchanged `vuln,misconfig` HIGH/CRITICAL fail-closed flags, returned exit 0 and zero HIGH/CRITICAL records for each saved image. The saved OCI index/manifest/config/layer chains were independently hash-verified to bind those reports to the exact local image IDs. This is not an all-severity or secret scan. No configuration files were detected; Trivy also warned about missing Alpine 3.24 EOL metadata and skipped a newer AWS policy module. Private logs, reports and identity receipts: `/tmp/dietledger-beta180-images.e9tly9`. Inspection fixtures were removed; no application service/database was started.
+
+The new source/archive pins are carried in `docs/sync-api/backend-source.json` and the updated PhoneApps continuation prompt. Beta.180 hosted checks, exact-candidate owner manual confirmation and protected publication approvals remain separate; the beta.179 confirmation is not relabeled as beta.180 testing. The exact-image records below remain historical.
+
+
 > **Historical exact-image evidence.** Setup-image references/results below are retained for their original artifact scope. [Standard Compose / GHCR](standard-compose-ghcr-install.md) supersedes that deployment route with web/API application packages only, no setup helper. New candidate images still require their own scan/runtime/publication evidence.
 
 Authorized follow-up to `security-runtime-image-remediation.md`: eliminate the ten known fixable MEDIUM records in each owned web/setup image without changing application code, Node 22.23.2, services, PostgreSQL or scanner filtering.
