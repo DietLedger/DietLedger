@@ -11,7 +11,7 @@ The owner requested building, pushing and publishing the next DietLedger beta on
 - Governing behavior and completed verification: `web-mobile-sync-followup.md`.
 - Reviewed backend source SHA-256: `9b45e1c73be7583f1c78d729c85e9aea034c7a11ac076c2a128da17f133ce9b3`.
 - API kit archive SHA-256: `2c074c9709a0afb431d1baba1b62526c92b687472306a3eddbec472d7d9f19fd`.
-- No new product behavior, backend source changes, dependencies or release-pipeline changes. Preserve the exact reviewed kit and PhoneApps pairing.
+- No new product behavior, backend source changes, package dependencies or release-pipeline changes. The root lockfile resolves the critical transitive `cross-spawn` audit advisory from 7.0.6 to 7.1.2; `package.json` is unchanged. Preserve the exact reviewed kit and PhoneApps pairing.
 
 ## Acceptance and verification
 
@@ -23,7 +23,7 @@ The owner requested building, pushing and publishing the next DietLedger beta on
 
 ## Current release gates
 
-GitHub CLI has no authenticated host, and the available Git credential was rejected by the GitHub API (401). The owner must authenticate locally, for example with `gh auth login`; do not put tokens in the chat, source or release assets. The workflow also requires the owner's exact-candidate manual-test and security confirmations; automated runtime evidence must not be relabeled as owner manual testing.
+The owner confirmed completing manual tests for this exact candidate. GitHub authentication is available. PR #15 checks on the first pushed commit exposed two fail-closed blockers: critical `cross-spawn` 7.0.6 (now lockfile-resolved to 7.1.2) and 20 Gitleaks findings that were verified source/kit SHA-256 false positives (now addressed with narrow path/rule/value exceptions and regressions). These security updates require a new hosted run before normal merge/tag/publication; do not bypass either gate. GHCR package visibility/access and repository environment protections must be verified when the release workflow reaches those gates.
 
 Physical-device/native-rendered UI and external-ingress validation remain unperformed, and ambiguous legacy custom-food gram bases are not repaired. Full repair checks and disposable actual-client evidence already recorded in the follow-up spec are not needlessly repeated for a metadata-only version bump.
 
@@ -34,4 +34,4 @@ Physical-device/native-rendered UI and external-ingress validation remain unperf
 - All 30 focused Compose/image/release/lint-policy contracts passed; strict backend/source kit freshness still matches both reviewed fingerprints.
 - The PhoneApps continuation prompt is provided separately. Its integration document still contains stale intermediate 'current' fingerprints/counts; the prompt explicitly requires correcting them against the final recorded evidence before phone handoff.
 - `npm run docker:build:local` succeeded in 161 seconds. Both images are `linux/amd64` with OCI version `1.0.0-beta.179`: web `recipetool-dietledger:1.0.0-beta.179`, image ID `sha256:26ad49dfddf27e3b33bb6026172391daf13856e84aabe14859544cc50c63b9e3`; API `recipetool-api:1.0.0-beta.179`, image ID `sha256:80ada5ebf67a8b0eda3b54c368b86730ae0db37c27a40b34fc7cc99a264f8781`. Build log: `/tmp/dietledger-beta179-build.q1nRQhHh/build.log`. These are local image IDs, not published registry digests; the hosted workflow must rebuild/scan its exact approved tag.
-- No containers/services were started or restarted. No push, tag publication, hosted release dispatch or deployment has been performed for this candidate.
+- Initial hosted run `46781389251`: Go and API-kit contract passed; web tests/build passed but its npm audit failed on the advisory above; source-history scan failed on the now-reviewed checksum false positives. The follow-up PR commit must pass the complete hosted checks. No containers/services were started or restarted. No tag publication, hosted release dispatch or installation deployment has been performed for this candidate.

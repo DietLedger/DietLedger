@@ -37,6 +37,14 @@ Workflows must not change package visibility or deploy. New GHCR packages may re
 
 Actual fresh Compose installation, protected operator secret storage (including Windows ACLs where used), repeated up/recreation/restart, failure/restore and a real approved Portainer lifecycle remain separate release acceptance evidence; hosted/static checks do not replace them. Portainer source evidence identifies CE 2.45.4 LTS as a candidate, not a runtime certification. Publication and sanitized-history adoption remain pending separate approvals.
 
+## Beta.179 release-gate false-positive and dependency follow-up
+
+The beta.179 candidate added a source inventory whose values are SHA-256 file checksums. In Gitleaks 8.30.0's `generic-api-key` rule, some checksummed file paths cause the associated checksum value to be reported; the release handoff similarly records the exact reviewed API-kit archive checksum. A fresh candidate history scan reported only these 20 locations (19 manifest checksums and one archive checksum). The manifest entries were verified against their exact backend source bytes; they are not credentials.
+
+`.gitleaks.toml` now has two additional AND-scoped exceptions: lowercase 64-hex values only inside `docs/sync-api/backend-source.json` (the generator independently recomputes and verifies every file checksum and the canonical inventory hash), and only the exact reviewed archive digest in `docs/specs/web-mobile-sync-beta-release.md`. `scripts/release-gitleaks.test.cjs` exercises both Git and directory scanners: these exact artifacts pass, while provider credentials inside the manifest, generic credentials elsewhere, lookalike paths, changed archive fingerprints and unrelated hashes remain detectable. The full retained-history scan passed after these narrow exceptions. Do not broaden either exception or treat it as secret-rotation evidence.
+
+The same beta.179 CI run exposed critical GHSA-ghv9-86vm-4v8m in transitive dev dependency `cross-spawn` 7.0.6 through ESLint. The compatible lockfile-only update resolves it to 7.1.2; `package.json` is unchanged. Both full and production-only npm audits are clean after locked install.
+
 ## Actual pinned-tool smoke evidence
 
 On 2026-11-19, installed the release with `GOBIN="$PRIVATE/bin" go install github.com/zricethezav/gitleaks/v8@v8.30.0`; `go version -m` confirmed module version v8.30.0. The prior `github.com/gitleaks/gitleaks/v8` command actually failed with a module-path mismatch and is corrected, not merely matched by a text assertion. Configuration semantics follow the [v8.30.0 upstream configuration documentation](https://github.com/gitleaks/gitleaks/blob/v8.30.0/README.md#configuration).

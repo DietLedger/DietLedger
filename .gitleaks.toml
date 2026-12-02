@@ -28,3 +28,19 @@ condition = "AND"
 paths = ['''^sync-server/runtime_roles_test\.go$''']
 regexTarget = "secret"
 regexes = ['''^abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789$''']
+
+[[allowlists]]
+description = "SHA-256 checksum values in the reviewed source inventory"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^docs/sync-api/backend-source\.json$''']
+regexTarget = "secret"
+regexes = ['''^[a-f0-9]{64}$''']
+
+[[allowlists]]
+description = "Exact reviewed Sync API kit checksum in the beta handoff spec"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^docs/specs/web-mobile-sync-beta-release\.md$''']
+regexTarget = "secret"
+regexes = ['''^2c074c9709a0afb431d1baba1b62526c92b687472306a3eddbec472d7d9f19fd$''']
