@@ -1,5 +1,7 @@
 # Web/mobile synchronization beta publication
 
+> **Current follow-up:** beta.179 reached the protected image job but failed the API OpenSSL scan before any push or release asset publication. Its tag remains immutable. The owner-authorized fix and corrected beta.180 candidate are tracked in `security-owned-openssl-patch.md`; the reviewed inventory/kit changes only because `sync-server/Dockerfile` changes. The PhoneApps continuation prompt carries the corrected pins and requires refreshing the companion copy without discarding its application work. The records below describe beta.179, not a published release.
+
 ## Objective and authorization
 
 The owner requested building, pushing and publishing the next DietLedger beta on GitHub after the completed web/mobile follow-up repairs. This authorizes ordinary local commits and the normal release path; it does not authorize force-updates, remote settings changes, a live installation deployment, live-data operations, or operating a physical device. PhoneApps work remains preserved for a separate update/build/push handoff.

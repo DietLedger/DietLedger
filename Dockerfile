@@ -5,7 +5,7 @@ LABEL org.opencontainers.image.version=${BUILD_VERSION}
 # Existing Node/Alpine libraries only; reviewed security floors, 2026-11-19.
 RUN test "$(node --version)" = "v22.23.2" && \
     apk add --no-cache --upgrade 'musl>=1.2.6-r3' 'musl-utils>=1.2.6-r3' 'zlib>=1.4-r0' \
-        'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' && \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && \
     npm install -g npm@11.16.0
 
 FROM base AS deps
