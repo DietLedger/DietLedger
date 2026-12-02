@@ -12,10 +12,11 @@ const state = vi.hoisted(() => ({
   fetching: false,
   entries: [] as FoodLogEntryRecord[],
   exportPdf: vi.fn(async (_element: HTMLElement, _options: unknown) => new Blob()),
+  updateProfile: vi.fn(),
   profiles: [
-    { id: 'a', name: 'Alice', dietaryProfileId: 'd1', calorieTarget: 1800, proteinGoalG: 90, sodiumMaxMg: 1500 },
-    { id: 'b', name: 'Bob', dietaryProfileId: 'd2', calorieTarget: 2100, proteinGoalG: 80 },
-    { id: 'c', name: 'Casey', dietaryProfileId: null },
+    { id: 'a', revision: 'a-rev', name: 'Alice', dietaryProfileId: 'd1', calorieTarget: 1800, proteinGoalG: 90, sodiumMaxMg: 1500 },
+    { id: 'b', revision: 'b-rev', name: 'Bob', dietaryProfileId: 'd2', calorieTarget: 2100, proteinGoalG: 80 },
+    { id: 'c', revision: 'c-rev', name: 'Casey', dietaryProfileId: null },
   ],
   diets: [
     {
@@ -31,7 +32,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/hooks/use-nutrition', () => ({
-  useNutritionProfiles: () => ({ profiles: state.profiles, activeProfileId: state.id }),
+  useNutritionProfiles: () => ({ profiles: state.profiles, activeProfileId: state.id, refetch: vi.fn() }),
+  useUpdateNutritionProfile: () => ({ mutateAsync: state.updateProfile }),
   useFoodLogByRange: () => ({ data: state.entries.filter(e => e.profileId === state.id) }),
   useWeights: () => ({ weights: [] }),
   useDeleteFoodLogEntry: () => ({ mutateAsync: vi.fn() }),
@@ -115,14 +117,27 @@ it('uses saved person diet and targets without entries, switches and fails close
   state.error = false;
   state.loading = true;
   rerender(<NutritionPage />);
-  expect(screen.getByText(/Loading diet/)).toBeInTheDocument();
+  expect(screen.getByText('Diet: Loading diet…')).toBeInTheDocument();
   expect(screen.getByText('Alerts: none')).toBeInTheDocument();
 
   state.loading = false;
   state.profiles[0].dietaryProfileId = 'missing';
   rerender(<NutritionPage />);
-  expect(screen.getByText(/Diet unavailable/)).toBeInTheDocument();
+  expect(screen.getByText('Diet: Diet unavailable')).toBeInTheDocument();
   expect(screen.getByText('Alerts: none')).toBeInTheDocument();
+});
+
+it('offers a direct person-scoped Diet selector on Nutrition while retaining the Diets manager', () => {
+  const { rerender } = render(<NutritionPage />);
+  expect(screen.getByRole('combobox', { name: 'Diet' })).toHaveValue('d1');
+  expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Diets' })).toBeInTheDocument();
+  state.id = 'b';
+  rerender(<NutritionPage />);
+  expect(screen.getByRole('combobox', { name: 'Diet' })).toHaveValue('d2');
+  state.id = 'c';
+  rerender(<NutritionPage />);
+  expect(screen.getByRole('combobox', { name: 'Diet' })).toHaveValue('');
 });
 
 it('shows each configured diet basis without presenting serving or density rules as daily goals', () => {
@@ -141,7 +156,7 @@ it('suppresses cached diet guidance, alerts and export tags during background re
 
   state.fetching = true;
   rerender(<NutritionPage />);
-  expect(screen.getByText(/Loading diet/)).toBeInTheDocument();
+  expect(screen.getByText('Diet: Loading diet…')).toBeInTheDocument();
   expect(screen.getByText('Alerts: none')).toBeInTheDocument();
   expect(screen.queryByText('Configured diet limits')).not.toBeInTheDocument();
   expect(screen.queryByText(/Diets: vegan/)).not.toBeInTheDocument();
