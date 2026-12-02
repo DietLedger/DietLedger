@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useNutritionProfiles, useFoodLogByRange, useWeights, useDeleteFoodLogEntry } from '@/hooks/use-nutrition';
 import type { FoodLogEntryRecord } from '@/lib/types';
 import { PersonSelector } from '@/components/nutrition/person-selector';
+import { PersonDietSelector } from '@/components/nutrition/person-diet-selector';
 import { PeriodSelector, Period, getPeriodDates, formatDateForDB } from '@/components/nutrition/period-selector';
 import { BmiCalorieStats } from '@/components/nutrition/bmi-calorie-stats';
 import { CalorieSummaryChart } from '@/components/nutrition/calorie-summary-chart';
@@ -44,7 +45,7 @@ export default function NutritionPage() {
 }
 
 function NutritionDashboard() {
-  const { profiles, activeProfileId } = useNutritionProfiles();
+  const { profiles, activeProfileId, refetch: refetchProfiles } = useNutritionProfiles();
   const [period, setPeriod] = useState<Period>('today');
   const [selectedDate, setSelectedDate] = useState(formatDateForDB(new Date()));
   const periodDates = useMemo(() => getPeriodDates(period, selectedDate), [period, selectedDate]);
@@ -293,8 +294,17 @@ function NutritionDashboard() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex flex-wrap items-end gap-4 mb-6">
         <PersonSelector />
+        {activeProfile && <PersonDietSelector profile={activeProfile}
+          diets={dietaryProfiles} dietsPending={dietsPending} dietsError={dietsError}
+          onReload={async () => {
+            const result = await refetchProfiles();
+            if (result.isError) throw result.error;
+            const latest = result.data?.find(profile => profile.id === activeProfile.id);
+            if (!latest) throw new Error('This person is no longer available.');
+            return latest;
+          }} />}
         <PeriodSelector value={period} onChange={setPeriod} selectedDate={selectedDate} onDateChange={setSelectedDate} />
       </div>
 
