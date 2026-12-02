@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -139,9 +139,17 @@ export function AddFoodLogDialog({
   const [fdaResults, setFdaResults] = useState<FDASearchResult[]>([]);
   const [fdaSearching, setFdaSearching] = useState(false);
   const [saveAsCustom, setSaveAsCustom] = useState(false);
+  const submissionInFlight = useRef(false);
+  const primaryAcknowledged = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [completed, setCompleted] = useState(false);
+  const [knownGrams, setKnownGrams] = useState('');
   const [servingAmount, setServingAmount] = useState('100');
   const [servingUnit, setServingUnit] = useState('g');
   const [baseNutrients, setBaseNutrients] = useState<Record<NutrientKey, string> | null>(null);
+  const [editRecipeSource, setEditRecipeSource] = useState<{ sourceId: string; recipe: RecipeRecord | null } | null>(null);
+  const editRecipeId = editEntry?.sourceType === 'recipe' ? editEntry.sourceId : null;
 
   const resetForm = useCallback(() => {
     setName('');
@@ -152,6 +160,7 @@ export function AddFoodLogDialog({
     setServings('1');
     setNutrients(emptyNutrients());
     setSaveAsCustom(false);
+    setKnownGrams('');
     setTab('recipes');
     setSelectedItem(null);
     setSearchQuery('');
@@ -169,14 +178,23 @@ export function AddFoodLogDialog({
   }, []);
 
   useEffect(() => {
+    if (open && !submissionInFlight.current) {
+      primaryAcknowledged.current = false;
+      setCompleted(false);
+      setSubmitError(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (open) {
       // Dialog open hydrates the editable form state from props/remote items.
       setSaveAsCustom(false);
+      setKnownGrams('');
       if (editEntry) {
         setName(editEntry.name);
         setMealSlot(editEntry.mealSlot);
         setDate(editEntry.date);
-        setTime(editEntry.time ?? (() => { const n = new Date(); return `${n.getHours().toString().padStart(2, '0')}:${n.getMinutes().toString().padStart(2, '0')}`; })());
+        setTime(editEntry.time ?? '');
         setServings(editEntry.servings.toString());
         const n: Record<string, string> = {};
         for (const f of NUTRIENT_FIELDS) n[f.key] = editEntry[f.key]?.toString() ?? '0';
@@ -190,6 +208,22 @@ export function AddFoodLogDialog({
       loadItems();
     }
   }, [open, editEntry, resetForm, loadItems]);
+
+  useEffect(() => {
+    let current = true;
+    setEditRecipeSource(null);
+    if (!open || !editRecipeId) return;
+    // Fetch the exact historical link, not just the first page of selectable
+    // recipes. Reading it must never select it or overwrite recorded facts.
+    getApiClient().getRecipe(editRecipeId).then(recipe => {
+      if (!current) return;
+      const usable = recipe?.id === editRecipeId && (!recipe.customNutrition || (Number.isFinite(recipe.servings) && recipe.servings >= 1));
+      setEditRecipeSource({ sourceId: editRecipeId, recipe: usable ? recipe : null });
+    }).catch(() => {
+      if (current) setEditRecipeSource({ sourceId: editRecipeId, recipe: null });
+    });
+    return () => { current = false; };
+  }, [open, editRecipeId]);
 
   useEffect(() => {
     if (!searchQuery || tab !== 'food') {
@@ -276,6 +310,8 @@ export function AddFoodLogDialog({
 
   const handleTabChange = useCallback((v: string) => {
     setTab(v);
+    setSaveAsCustom(false);
+    setKnownGrams('');
     setSearchQuery('');
     setFdaResults([]);
     setBaseNutrients(null);
@@ -312,74 +348,98 @@ export function AddFoodLogDialog({
     recalcFromServing(newAmount.toString(), newUnit);
   }, [servingAmount, servingUnit, recalcFromServing]);
 
-  const buildCustomFoodData = useCallback(() => ({
-    name: name.trim(),
-    calories: parseFloat(nutrients.calories) || 0,
-    totalFat: parseFloat(nutrients.totalFat) || 0,
-    saturatedFat: parseFloat(nutrients.saturatedFat) || 0,
-    transFat: parseFloat(nutrients.transFat) || 0,
-    cholesterol: parseFloat(nutrients.cholesterol) || 0,
-    sodium: parseFloat(nutrients.sodium) || 0,
-    totalCarbs: parseFloat(nutrients.totalCarbs) || 0,
-    dietaryFiber: parseFloat(nutrients.dietaryFiber) || 0,
-    totalSugars: parseFloat(nutrients.totalSugars) || 0,
-    addedSugars: parseFloat(nutrients.addedSugars) || 0,
-    protein: parseFloat(nutrients.protein) || 0,
-    vitaminD: parseFloat(nutrients.vitaminD) || 0,
-    calcium: parseFloat(nutrients.calcium) || 0,
-    iron: parseFloat(nutrients.iron) || 0,
-    potassium: parseFloat(nutrients.potassium) || 0,
-  }), [name, nutrients]);
+  const servingsNum = Number(servings);
+  // Edit inputs retain historical consumed totals. Only deliberate quantity
+  // changes use the current authoritative custom-recipe basis, as Go does.
+  const quantityBasis = editEntry ? editEntry.servings : 1;
+  const quantityRatio = servingsNum / quantityBasis;
+  const quantityChanged = !!editEntry && servingsNum !== editEntry.servings;
+  const linkedRecipe = editRecipeSource?.sourceId === editRecipeId ? editRecipeSource.recipe : null;
+  const quantitySourceUnavailable = quantityChanged && !!editRecipeId && !linkedRecipe;
+  const currentRecipeQuantityNutrition = useMemo(() =>
+    quantityChanged && linkedRecipe?.customNutrition
+      ? authoritativeNutrition(linkedRecipe, servingsNum / linkedRecipe.servings)
+      : null,
+  [quantityChanged, linkedRecipe, servingsNum]);
+  const validQuantity = Number.isFinite(quantityRatio) && quantityBasis > 0 && servingsNum > 0 && !quantitySourceUnavailable;
+  const grams = Number(knownGrams);
+  const validCustomBasis = Number.isFinite(grams) && grams > 0;
 
   const handleSubmit = useCallback(async () => {
-    const servingsNum = parseFloat(servings) || 1;
-    const nutritionData: Record<string, number> = {};
+    if (submissionInFlight.current || primaryAcknowledged.current || !validQuantity || (saveAsCustom && !validCustomBasis)) return;
+    submissionInFlight.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    const inputNutrition = {} as Record<NutrientKey, number>;
+    const nutritionData = {} as Record<NutrientKey, number>;
     for (const f of NUTRIENT_FIELDS) {
       const base = parseFloat(nutrients[f.key]) || 0;
-      nutritionData[f.key] = Math.round(base * servingsNum * 100) / 100;
+      inputNutrition[f.key] = base;
+      nutritionData[f.key] = currentRecipeQuantityNutrition
+        ? currentRecipeQuantityNutrition[f.key]
+        : quantityRatio === 1 ? base : base * quantityRatio;
     }
 
-    if (editEntry) {
-      await updateEntry.mutateAsync({
-        id: editEntry.id,
-        data: {
+    try {
+      if (editEntry) {
+        await updateEntry.mutateAsync({
+          id: editEntry.id,
+          data: {
+            name,
+            mealSlot,
+            date,
+            time: time || undefined,
+            servings: servingsNum,
+            sourceType: editEntry.sourceType,
+            sourceId: editEntry.sourceId,
+            servingAmount: editEntry.servingAmount,
+            servingUnit: editEntry.servingUnit,
+            lastSyncedAt: editEntry.lastSyncedAt,
+            ...nutritionData,
+          },
+          profileId: editEntry.profileId,
+          date: editEntry.date,
+        });
+      } else {
+        await addEntry.mutateAsync({
+          profileId,
           name,
           mealSlot,
           date,
           time,
           servings: servingsNum,
+          sourceType: tab === 'recipes' ? 'recipe' : tab === 'food' ? 'customFood' : tab === 'custom' ? 'customFood' : 'manual',
+          sourceId: selectedItem?.id ?? null,
+          lastSyncedAt: null,
+          servingAmount: baseNutrients ? parseFloat(servingAmount) || undefined : saveAsCustom ? grams : undefined,
+          servingUnit: baseNutrients ? servingUnit : saveAsCustom ? 'g' : undefined,
           ...nutritionData,
-        },
-        profileId,
-        date: editEntry.date,
-      });
+        });
+      }
+      primaryAcknowledged.current = true;
       if (saveAsCustom) {
-        await getApiClient().createCustomFood(buildCustomFoodData());
+        // The explicitly supplied grams describe exactly the displayed facts:
+        // one serving for new manual food, or the recorded amount for an edit.
+        const per100g = { ...inputNutrition };
+        for (const f of NUTRIENT_FIELDS) per100g[f.key] = inputNutrition[f.key] * 100 / grams;
+        await getApiClient().createCustomFood({ name: name.trim(), ...per100g });
       }
-    } else {
-      if (tab === 'manual') {
-        await getApiClient().createCustomFood(buildCustomFoodData());
+      onOpenChange(false);
+    } catch {
+      if (primaryAcknowledged.current) {
+        setCompleted(true);
+        setSubmitError('The diary entry was saved, but the reusable food save is unconfirmed. Check Custom Foods before attempting to save it again.');
+      } else {
+        setSubmitError('The diary save could not be confirmed. Your draft is retained; check your diary before retrying.');
       }
-      await addEntry.mutateAsync({
-        profileId,
-        name,
-        mealSlot,
-        date,
-        time,
-        servings: servingsNum,
-        sourceType: tab === 'recipes' ? 'recipe' : tab === 'food' ? 'customFood' : tab === 'custom' ? 'customFood' : 'manual',
-        sourceId: selectedItem?.id ?? null,
-        lastSyncedAt: null,
-        servingAmount: baseNutrients ? parseFloat(servingAmount) || undefined : undefined,
-        servingUnit: baseNutrients ? servingUnit : undefined,
-        ...nutritionData,
-      });
+    } finally {
+      submissionInFlight.current = false;
+      setSubmitting(false);
     }
-    onOpenChange(false);
-  }, [name, mealSlot, date, time, servings, nutrients, profileId, tab, selectedItem, editEntry, saveAsCustom, baseNutrients, servingAmount, servingUnit, addEntry, updateEntry, buildCustomFoodData, onOpenChange]);
+  }, [name, mealSlot, date, time, servingsNum, quantityRatio, currentRecipeQuantityNutrition, validQuantity, validCustomBasis, grams, nutrients, profileId, tab, selectedItem, editEntry, saveAsCustom, baseNutrients, servingAmount, servingUnit, addEntry, updateEntry, onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!submissionInFlight.current) onOpenChange(next); }}>
       <DialogContent className="max-w-lg max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>{editEntry ? 'Edit Food Entry' : 'Add Food'}</DialogTitle>
@@ -522,7 +582,7 @@ export function AddFoodLogDialog({
                         className={`w-full text-left px-3 py-2 rounded-md text-sm hover:bg-accent transition-colors ${selectedItem?.id === f.id ? 'bg-accent font-medium' : ''}`}
                       >
                         {f.name}
-                        <span className="text-xs text-muted-foreground ml-2">({Math.round(f.calories)} kcal)</span>
+                        <span className="text-xs text-muted-foreground ml-2">({Math.round(f.calories)} kcal / 100 g)</span>
                       </button>
                     ))}
                   </div>
@@ -536,7 +596,7 @@ export function AddFoodLogDialog({
                 <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken breast" className="h-8 text-sm" />
               </div>
               <p className="text-xs text-muted-foreground mb-2">Nutrition per serving:</p>
-              <p className="text-xs text-brand-600 mb-2">This food will be saved to your custom foods list.</p>
+              <p className="text-xs text-muted-foreground mb-2">Diary only unless you explicitly save a reusable food with a known gram weight.</p>
               <ScrollArea className="h-[180px]">
                 <div className="grid grid-cols-2 gap-2">
                   {NUTRIENT_FIELDS.map((f) => (
@@ -590,6 +650,16 @@ export function AddFoodLogDialog({
               <Label className="text-xs">Food Name</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8 text-sm" />
             </div>
+            <p className="text-xs text-muted-foreground">Nutrition for recorded {editEntry.servings} servings. Metadata-only edits retain these facts.</p>
+            {currentRecipeQuantityNutrition ? (
+              <p role="status" className="text-xs text-brand-600">Quantity change uses current authoritative recipe nutrition and its current {linkedRecipe?.servings}-serving yield, not the historical values below.</p>
+            ) : quantitySourceUnavailable ? (
+              <p role="status" className="text-xs text-red-600">{editRecipeSource?.sourceId === editRecipeId ? 'Recipe source unavailable' : 'Loading recipe source'}; restore the recorded servings to save metadata without changing historical facts.</p>
+            ) : editRecipeId && !linkedRecipe ? (
+              <p role="status" className="text-xs text-muted-foreground">{editRecipeSource?.sourceId === editRecipeId ? 'Recipe source unavailable' : 'Loading recipe source'}; metadata-only edits can retain the recorded facts. Quantity changes require the exact source.</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{linkedRecipe?.customNutrition ? 'Changing servings will use current authoritative recipe nutrition.' : 'Changing servings scales the recorded facts once.'}</p>
+            )}
             <ScrollArea className="h-[180px]">
               <div className="grid grid-cols-2 gap-2">
                 {NUTRIENT_FIELDS.map((f) => (
@@ -606,10 +676,22 @@ export function AddFoodLogDialog({
                 ))}
               </div>
             </ScrollArea>
+          </div>
+        )}
+
+        {(editEntry || tab === 'manual') && (
+          <div className="space-y-2 mt-2">
             <div className="flex items-center gap-2">
               <Checkbox id="saveAsCustom" checked={saveAsCustom} onCheckedChange={(v) => setSaveAsCustom(v === true)} />
               <Label htmlFor="saveAsCustom" className="text-xs cursor-pointer">Save as new custom food</Label>
             </div>
+            {saveAsCustom && (
+              <div>
+                <Label htmlFor="knownGrams" className="text-xs">{editEntry ? 'Grams for recorded amount' : 'Grams per serving'}</Label>
+                <Input id="knownGrams" type="number" min="0" step="any" value={knownGrams} onChange={e => setKnownGrams(e.target.value)} className="h-8 text-sm" />
+                <p className="text-xs text-muted-foreground">Required known weight of the nutrition shown above. Reusable food values will be normalized to 100 g.</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -619,18 +701,19 @@ export function AddFoodLogDialog({
             <Input aria-label="Servings" type="number" step="0.5" min="0.25" value={servings} onChange={(e) => setServings(e.target.value)} className="h-8 w-20 text-sm" />
           </div>
           <div className="text-right text-sm text-muted-foreground pt-4">
-            Total: {Math.round((parseFloat(nutrients.calories) || 0) * (parseFloat(servings) || 1))} kcal
+            Total: {validQuantity ? Math.round(currentRecipeQuantityNutrition?.calories ?? (parseFloat(nutrients.calories) || 0) * quantityRatio) : '—'} kcal
           </div>
         </div>
 
+        {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
         <DialogFooter>
           {!profileId && (
             <p className="text-xs text-red-500 mr-auto self-center">No nutrition profile selected.</p>
           )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={!name.trim() || !profileId}>
-            {editEntry ? 'Save' : 'Add'}
-          </Button>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>{completed ? 'Close' : 'Cancel'}</Button>
+          {!completed && <Button onClick={handleSubmit} disabled={submitting || !name.trim() || !profileId || !validQuantity || (saveAsCustom && !validCustomBasis)}>
+            {submitting ? 'Saving…' : editEntry ? 'Save' : 'Add'}
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

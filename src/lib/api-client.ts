@@ -380,7 +380,7 @@ export interface ApiClient {
     name: string,
     position: number
   ): Promise<MealGroupRecord>;
-  deleteMealGroup(id: string): Promise<void>;
+  deleteMealGroup(planId: string, id: string): Promise<void>;
 
   // Grocery Checklists
   getGroceryChecklist(weekStart: string): Promise<GroceryChecklistRecord | null>;
@@ -394,7 +394,7 @@ export interface ApiClient {
   ): Promise<NutritionProfileRecord>;
   updateNutritionProfile(
     id: string,
-    data: Partial<Omit<NutritionProfileRecord, 'id' | 'createdAt' | 'updatedAt'>>
+    data: Partial<Omit<NutritionProfileRecord, 'id' | 'createdAt' | 'updatedAt'>> & { expectedRevision?: string }
   ): Promise<NutritionProfileRecord>;
   deleteNutritionProfile(id: string): Promise<void>;
 
@@ -405,10 +405,11 @@ export interface ApiClient {
     data: Omit<FoodLogEntryRecord, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<FoodLogEntryRecord>;
   updateFoodLogEntry(
+    profileId: string,
     id: string,
-    data: Partial<Omit<FoodLogEntryRecord, 'id' | 'createdAt' | 'updatedAt'>>
+    data: Omit<FoodLogEntryRecord, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>
   ): Promise<FoodLogEntryRecord>;
-  deleteFoodLogEntry(id: string): Promise<void>;
+  deleteFoodLogEntry(profileId: string, id: string): Promise<void>;
 
   // Weight Entries
   getWeightByProfile(profileId: string): Promise<WeightEntryRecord[]>;
@@ -416,10 +417,11 @@ export interface ApiClient {
     data: Omit<WeightEntryRecord, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<WeightEntryRecord>;
   updateWeightEntry(
+    profileId: string,
     id: string,
     data: Partial<Omit<WeightEntryRecord, 'id' | 'createdAt' | 'updatedAt'>>
   ): Promise<WeightEntryRecord>;
-  deleteWeightEntry(id: string): Promise<void>;
+  deleteWeightEntry(profileId: string, id: string): Promise<void>;
 
   // Custom Foods
   getCustomFoods(): Promise<CustomFoodRecord[]>;

@@ -178,6 +178,8 @@ type PersonProfile struct {
 	PotassiumGoalMg *float64  `json:"potassiumGoalMg,omitempty"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+
+	DietaryProfileID *string `json:"-"` // Exposed only by the profile API response.
 }
 
 type FoodLogEntry struct {
@@ -583,6 +585,9 @@ type CreateProfileRequest struct {
 	CalciumGoalMg   *float64 `json:"calciumGoalMg,omitempty"`
 	IronGoalMg      *float64 `json:"ironGoalMg,omitempty"`
 	PotassiumGoalMg *float64 `json:"potassiumGoalMg,omitempty"`
+
+	DietaryProfileID json.RawMessage `json:"dietaryProfileId,omitempty"`
+	ExpectedRevision *string         `json:"expectedRevision,omitempty"`
 }
 
 type CreateFoodLogRequest struct {

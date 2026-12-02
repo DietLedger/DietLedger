@@ -1180,9 +1180,15 @@ func (s *PostgresStore) CreateFoodItemsContext(ctx context.Context, items []Food
 
 // ── Nutrition Profiles ───────────────────────────────────────────────
 
+const personProfileColumns = `id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at, dietary_profile_id`
+
+func scanPersonProfile(row interface{ Scan(...any) error }, p *PersonProfile) error {
+	return row.Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt, &p.DietaryProfileID)
+}
+
 func (s *PostgresStore) ListProfiles(userID string) ([]PersonProfile, error) {
 	rows, err := s.db.Query(
-		`SELECT id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at FROM person_profiles WHERE user_id = $1 ORDER BY updated_at DESC`, userID,
+		`SELECT `+personProfileColumns+` FROM person_profiles WHERE user_id = $1 ORDER BY updated_at DESC`, userID,
 	)
 	if err != nil {
 		return nil, err
@@ -1191,19 +1197,19 @@ func (s *PostgresStore) ListProfiles(userID string) ([]PersonProfile, error) {
 	var profiles []PersonProfile
 	for rows.Next() {
 		var p PersonProfile
-		if err := rows.Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := scanPersonProfile(rows, &p); err != nil {
 			return nil, err
 		}
 		profiles = append(profiles, p)
 	}
-	return profiles, nil
+	return profiles, rows.Err()
 }
 
 func (s *PostgresStore) GetProfile(userID, id string) (*PersonProfile, error) {
 	p := &PersonProfile{}
-	err := s.db.QueryRow(
-		`SELECT id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at FROM person_profiles WHERE user_id = $1 AND id = $2`, userID, id,
-	).Scan(&p.ID, &p.UserID, &p.Name, &p.Sex, &p.BirthDate, &p.HeightCm, &p.ActivityLevel, &p.GoalWeightKg, &p.GoalDate, &p.BMREquation, &p.ManualBMRValue, &p.CalorieTarget, &p.ProteinGoalG, &p.CarbsGoalG, &p.FatGoalG, &p.FiberGoalG, &p.SodiumMaxMg, &p.SugarMaxG, &p.VitaminDGoalUg, &p.CalciumGoalMg, &p.IronGoalMg, &p.PotassiumGoalMg, &p.CreatedAt, &p.UpdatedAt)
+	err := scanPersonProfile(s.db.QueryRow(
+		`SELECT `+personProfileColumns+` FROM person_profiles WHERE user_id = $1 AND id = $2`, userID, id,
+	), p)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1220,25 +1226,53 @@ func (s *PostgresStore) CreateProfile(userID string, req *CreateProfileRequest) 
 	if req.ActivityLevel != "" {
 		al = req.ActivityLevel
 	}
-	_, err := s.db.Exec(
-		`INSERT INTO person_profiles (id, user_id, name, sex, birth_date, height_cm, activity_level, goal_weight_kg, goal_date, bmr_equation, manual_bmr_value, calorie_target, protein_goal_g, carbs_goal_g, fat_goal_g, fiber_goal_g, sodium_max_mg, sugar_max_g, vitamin_d_goal_ug, calcium_goal_mg, iron_goal_mg, potassium_goal_mg, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23)`,
-		id, userID, req.Name, req.Sex, req.BirthDate, req.HeightCm, al, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, now,
-	)
+	dietID, err := req.profileDietID()
 	if err != nil {
 		return nil, err
 	}
-	return s.GetProfile(userID, id)
+	p := &PersonProfile{}
+	err = scanPersonProfile(s.db.QueryRow(
+		`INSERT INTO person_profiles (`+personProfileColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23,$24) RETURNING `+personProfileColumns,
+		id, userID, req.Name, req.Sex, req.BirthDate, req.HeightCm, al, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, now, dietID,
+	), p)
+	if err != nil {
+		return nil, profileDietWriteError(err)
+	}
+	return p, nil
 }
 
 func (s *PostgresStore) UpdateProfile(userID, id string, req *CreateProfileRequest) (*PersonProfile, error) {
-	_, err := s.db.Exec(
-		`UPDATE person_profiles SET name=$1, sex=$2, birth_date=$3, height_cm=$4, activity_level=$5, goal_weight_kg=$6, goal_date=$7, bmr_equation=$8, manual_bmr_value=$9, calorie_target=$10, protein_goal_g=$11, carbs_goal_g=$12, fat_goal_g=$13, fiber_goal_g=$14, sodium_max_mg=$15, sugar_max_g=$16, vitamin_d_goal_ug=$17, calcium_goal_mg=$18, iron_goal_mg=$19, potassium_goal_mg=$20, updated_at=NOW() WHERE user_id=$21 AND id=$22`,
-		req.Name, req.Sex, req.BirthDate, req.HeightCm, req.ActivityLevel, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, userID, id,
-	)
+	revision, err := req.profileExpectedRevision()
 	if err != nil {
 		return nil, err
 	}
-	return s.GetProfile(userID, id)
+	dietID, err := req.profileDietID()
+	if err != nil {
+		return nil, err
+	}
+	p := &PersonProfile{}
+	err = scanPersonProfile(s.db.QueryRow(
+		`UPDATE person_profiles SET name=$1, sex=$2, birth_date=$3, height_cm=$4, activity_level=$5, goal_weight_kg=$6, goal_date=$7, bmr_equation=$8, manual_bmr_value=$9, calorie_target=$10, protein_goal_g=$11, carbs_goal_g=$12, fat_goal_g=$13, fiber_goal_g=$14, sodium_max_mg=$15, sugar_max_g=$16, vitamin_d_goal_ug=$17, calcium_goal_mg=$18, iron_goal_mg=$19, potassium_goal_mg=$20, updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 microsecond'), dietary_profile_id=CASE WHEN $23 THEN $24 ELSE dietary_profile_id END WHERE user_id=$21 AND id=$22 AND ($25::timestamptz IS NULL OR updated_at=$25::timestamptz) RETURNING `+personProfileColumns,
+		req.Name, req.Sex, req.BirthDate, req.HeightCm, req.ActivityLevel, req.GoalWeightKg, req.GoalDate, req.BMREquation, req.ManualBMRValue, req.CalorieTarget, req.ProteinGoalG, req.CarbsGoalG, req.FatGoalG, req.FiberGoalG, req.SodiumMaxMg, req.SugarMaxG, req.VitaminDGoalUg, req.CalciumGoalMg, req.IronGoalMg, req.PotassiumGoalMg, userID, id, len(req.DietaryProfileID) != 0, dietID, revision,
+	), p)
+	if err == sql.ErrNoRows {
+		if revision != nil {
+			// The conditional UPDATE is the atomic CAS. This owner-scoped
+			// lookup only distinguishes a conflict from a hidden/missing row.
+			var exists bool
+			if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM person_profiles WHERE user_id=$1 AND id=$2)`, userID, id).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if exists {
+				return nil, errProfileConflict
+			}
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, profileDietWriteError(err)
+	}
+	return p, nil
 }
 
 func (s *PostgresStore) DeleteProfile(userID, id string) error {
@@ -1601,7 +1635,7 @@ func (s *PostgresStore) CreateDayPlanEntry(userID, mealPlanID string, req *Creat
 	id := uuid.New().String()
 	now := time.Now().UTC()
 	res, err := s.db.Exec(
-		`INSERT INTO day_plan_entries (id, meal_plan_id, date, slot, recipe_id, position, group_id, servings, is_leftover, source_type, food_name, calories, total_fat, saturated_fat, trans_fat, cholesterol, sodium, total_carbs, dietary_fiber, total_sugars, added_sugars, protein, vitamin_d, calcium, iron, potassium, created_at, updated_at) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$27 WHERE EXISTS (SELECT 1 FROM meal_plans p WHERE p.id=$2 AND p.user_id=$28) AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM meal_groups g WHERE g.id=$7 AND g.meal_plan_id=$2)) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM recipes r WHERE r.id=$5 AND r.user_id=$28))`,
+		`INSERT INTO day_plan_entries (id, meal_plan_id, date, slot, recipe_id, position, group_id, servings, is_leftover, source_type, food_name, calories, total_fat, saturated_fat, trans_fat, cholesterol, sodium, total_carbs, dietary_fiber, total_sugars, added_sugars, protein, vitamin_d, calcium, iron, potassium, created_at, updated_at) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$27 WHERE EXISTS (SELECT 1 FROM meal_plans p WHERE p.id=$2 AND p.user_id=$28) AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM meal_groups g WHERE g.id=$7 AND g.meal_plan_id=$2 FOR KEY SHARE OF g)) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM recipes r WHERE r.id=$5 AND r.user_id=$28))`,
 		id, mealPlanID, req.Date, req.Slot, req.RecipeID, req.Position, req.GroupID, req.Servings, req.IsLeftover, req.SourceType, req.FoodName, req.Calories, req.TotalFat, req.SaturatedFat, req.TransFat, req.Cholesterol, req.Sodium, req.TotalCarbs, req.DietaryFiber, req.TotalSugars, req.AddedSugars, req.Protein, req.VitaminD, req.Calcium, req.Iron, req.Potassium, now, userID,
 	)
 	if err != nil {
@@ -1628,7 +1662,7 @@ func (s *PostgresStore) UpdateDayPlanEntry(userID, requestedPlanID, id string, r
 		return nil, err
 	}
 	res, err := s.db.Exec(
-		`UPDATE day_plan_entries e SET date=$1, slot=$2, recipe_id=$3, position=$4, group_id=$5, servings=$6, is_leftover=$7, source_type=$8, food_name=$9, calories=$10, total_fat=$11, saturated_fat=$12, trans_fat=$13, cholesterol=$14, sodium=$15, total_carbs=$16, dietary_fiber=$17, total_sugars=$18, added_sugars=$19, protein=$20, vitamin_d=$21, calcium=$22, iron=$23, potassium=$24, updated_at=NOW() FROM meal_plans p WHERE e.id=$25 AND p.id=e.meal_plan_id AND p.user_id=$26 AND ($27='' OR p.id=$27) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM meal_groups g WHERE g.id=$5 AND g.meal_plan_id=p.id)) AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM recipes r WHERE r.id=$3 AND r.user_id=$26))`,
+		`UPDATE day_plan_entries e SET date=$1, slot=$2, recipe_id=$3, position=$4, group_id=$5, servings=$6, is_leftover=$7, source_type=$8, food_name=$9, calories=$10, total_fat=$11, saturated_fat=$12, trans_fat=$13, cholesterol=$14, sodium=$15, total_carbs=$16, dietary_fiber=$17, total_sugars=$18, added_sugars=$19, protein=$20, vitamin_d=$21, calcium=$22, iron=$23, potassium=$24, updated_at=NOW() FROM meal_plans p WHERE e.id=$25 AND p.id=e.meal_plan_id AND p.user_id=$26 AND ($27='' OR p.id=$27) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM meal_groups g WHERE g.id=$5 AND g.meal_plan_id=p.id FOR KEY SHARE OF g)) AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM recipes r WHERE r.id=$3 AND r.user_id=$26))`,
 		req.Date, req.Slot, req.RecipeID, req.Position, req.GroupID, req.Servings, req.IsLeftover, req.SourceType, req.FoodName, req.Calories, req.TotalFat, req.SaturatedFat, req.TransFat, req.Cholesterol, req.Sodium, req.TotalCarbs, req.DietaryFiber, req.TotalSugars, req.AddedSugars, req.Protein, req.VitaminD, req.Calcium, req.Iron, req.Potassium, id, userID, requestedPlanID,
 	)
 	if err != nil {
@@ -1683,14 +1717,26 @@ func (s *PostgresStore) CreateMealGroup(userID, mealPlanID, name, date, slot str
 }
 
 func (s *PostgresStore) DeleteMealGroup(userID, mealPlanID, id string) error {
-	res, err := s.db.Exec(`DELETE FROM meal_groups g USING meal_plans p WHERE g.id=$1 AND g.meal_plan_id=$2 AND p.id=g.meal_plan_id AND p.user_id=$3`, id, mealPlanID, userID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Delete first: admitted entry references hold a key-share lock on this
+	// group until their write commits. New references wait, then see no group.
+	res, err := tx.Exec(`DELETE FROM meal_groups g USING meal_plans p WHERE g.id=$1 AND g.meal_plan_id=$2 AND p.id=g.meal_plan_id AND p.user_id=$3`, id, mealPlanID, userID)
 	if err != nil {
 		return err
 	}
 	if count, _ := res.RowsAffected(); count == 0 {
 		return sql.ErrNoRows
 	}
-	return nil
+	// A separate statement sees references committed before the delete lock
+	// was acquired. The legacy group_id column has no foreign key cascade.
+	if _, err := tx.Exec(`UPDATE day_plan_entries SET group_id=NULL, updated_at=NOW() WHERE meal_plan_id=$1 AND group_id=$2`, mealPlanID, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ── Recipe Books ─────────────────────────────────────────────────────
@@ -2994,8 +3040,27 @@ func (s *PostgresStore) UpdateDietaryProfile(userID, id string, req *UpdateDieta
 }
 
 func (s *PostgresStore) DeleteDietaryProfile(userID, id string) error {
-	_, err := s.db.Exec(`DELETE FROM dietary_profiles WHERE id = $1 AND user_id = $2`, id, userID)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Block new FK assignments before clearing existing ones. The FK's own
+	// SET NULL action does not advance the profile revision used by CAS.
+	var ownedID string
+	if err := tx.QueryRow(`SELECT id FROM dietary_profiles WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, userID).Scan(&ownedID); err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE person_profiles SET dietary_profile_id=NULL, updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE user_id=$1 AND dietary_profile_id=$2`, userID, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM dietary_profiles WHERE id=$1 AND user_id=$2`, id, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ── Allergen Rules ───────────────────────────────────────────────────

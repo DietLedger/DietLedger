@@ -29,4 +29,10 @@ Only the Authorization header is needed. Do not use password login, cookies, set
 - **404:** resource unavailable to this key; at discovery, check backend compatibility and ingress rather than guessing another route.
 - **429/503:** limited or unavailable (`key_unavailable` for verification-store failure). Respect `Retry-After`; use bounded retry for reads only. Do not retry a write automatically after an ambiguous response. Use the operation-specific reconciliation rules.
 
+### Person diet assignment
+
+- `profiles:read` + `dietary:read` exposes `dietaryProfileId` on profile responses, including write responses when the key also has write access. The field is present and `null` for an unassigned person. Without both scopes the field is omitted, not returned as `null`.
+- `profiles:write` + `dietary:read` allows supplying `dietaryProfileId` in profile POST or PUT, including explicit `null`. Without `dietary:read`, an explicit assignment or clear is forbidden. Omit the field to save goals without changing the assignment. No `dietary:write` grant is needed to link an existing diet.
+- Resolve the assigned ID through `GET /api/dietary-profiles/{dietaryProfileId}` or use `GET /api/dietary-profiles` for the selector. If a caller has both read scopes but the profile response omits the field, the server does not expose this feature; do not send assignment writes. This is additive to personal-key contract version 1 and requires server migration `000038`.
+
 An operator configures trusted HTTPS ingress with private Go/PostgreSQL ports. The ingress keeps paths and Authorization intact and rejects ambiguity before any rewrites. Browser management separately requires its configured HTTPS Origin and CSRF marker. Check the same built topology with disposable data before relying on it.

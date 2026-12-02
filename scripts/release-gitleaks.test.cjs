@@ -16,6 +16,9 @@ const config = path.resolve(__dirname, '../.gitleaks.toml');
 const fixtureSecret = ['01234567', '89abcdef'].join('').repeat(4);
 const roleSecret = ['abcdef01', '23456789'].join('').repeat(4);
 const historicalAuthFixture = ['test', '-sec', 'ret-', 'that', '-is-', 'long', '-eno', 'ugh-', 'for-', 'aes2', '56'].join('');
+const reviewedKitFingerprint = [
+  '2c074c9709a0afb4', '31d1baba1b62526c', '92b687472306a3ed', 'dbec472d7d9f19fd',
+].join('');
 
 // Stable synthetic inputs avoid chance matches against Gitleaks' built-in
 // stopwords (such as "dead" and "feed") or falling below its entropy threshold.
@@ -134,6 +137,61 @@ for (const mode of ['dir', 'git']) {
     assert.deepEqual(result.findings.map(f => f.StartLine).sort((a, b) => a - b), [2, 3]);
     assert.ok(result.findings.every(f => f.RuleID === 'generic-api-key'));
     assert.ok(result.findings.every(f => f.File.endsWith('sync-server/auth_test.go')));
+  });
+
+  test(`Gitleaks ${mode}: reviewed source inventory SHA-256 values are allowed only in the verified manifest`, (t) => {
+    const digest = syntheticHex(`source-inventory-${mode}`);
+    const repo = repository(t, {
+      'docs/sync-api/backend-source.json': JSON.stringify({ files: { 'sync-server/auth.go': digest } }) + '\n',
+    });
+    const before = scan(repo, mode, false);
+    assert.equal(before.status, 1);
+    assert.equal(before.findings.length, 1);
+    assert.equal(before.findings[0].RuleID, 'generic-api-key');
+    const after = scan(repo, mode, true);
+    assert.equal(after.status, 0);
+    assert.deepEqual(after.findings, []);
+  });
+
+  test(`Gitleaks ${mode}: only the exact reviewed kit fingerprint is allowed in its release note`, (t) => {
+    const repo = repository(t, {
+      'docs/specs/web-mobile-sync-beta-release.md': `API kit archive SHA-256: \`${reviewedKitFingerprint}\`.\n`,
+    });
+    const before = scan(repo, mode, false);
+    assert.equal(before.status, 1);
+    assert.equal(before.findings.length, 1);
+    assert.equal(before.findings[0].RuleID, 'generic-api-key');
+    const after = scan(repo, mode, true);
+    assert.equal(after.status, 0);
+    assert.deepEqual(after.findings, []);
+  });
+
+  test(`Gitleaks ${mode}: provider credentials inside the source inventory are not exempt`, (t) => {
+    const provider = ['gh', 'p_'].join('') + syntheticHex(`manifest-provider-${mode}`).slice(0, 36);
+    const repo = repository(t, {
+      'docs/sync-api/backend-source.json': JSON.stringify({ files: { 'sync-server/auth.go': provider } }) + '\n',
+    });
+    const result = scan(repo, mode, true);
+    assert.equal(result.status, 1);
+    assert.ok(result.findings.some(f => f.RuleID === 'github-pat'));
+  });
+
+  test(`Gitleaks ${mode}: changed archive fingerprints in the approved document remain detected`, (t) => {
+    const digest = syntheticHex(`changed-archive-hash-${mode}`);
+    const repo = repository(t, {
+      'docs/specs/web-mobile-sync-beta-release.md': `API kit archive SHA-256: \`${digest}\`.\n`,
+    });
+    const result = scan(repo, mode, true);
+    assert.equal(result.status, 1);
+    assert.ok(result.findings.some(f => f.RuleID === 'generic-api-key'));
+  });
+
+  test(`Gitleaks ${mode}: generic credentials in another file remain detected`, (t) => {
+    const digest = syntheticHex(`unapproved-source-hash-${mode}`);
+    const repo = repository(t, { 'docs/specs/other.md': `API kit archive SHA-256: \`${digest}\`.\n` });
+    const result = scan(repo, mode, true);
+    assert.equal(result.status, 1);
+    assert.ok(result.findings.some(f => f.RuleID === 'generic-api-key'));
   });
 
   test(`Gitleaks ${mode}: a nested lookalike auth-test path is not exempt`, (t) => {

@@ -9,6 +9,19 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  sync-api-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The source pin is an older reviewed commit, not necessarily HEAD.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the standalone Sync API contract
+        run: |
+          python3 -m unittest discover -s scripts -p test_build_sync_api_kit.py
+          python3 scripts/build-sync-api-kit.py --check
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

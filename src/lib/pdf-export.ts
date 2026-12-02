@@ -3,7 +3,7 @@ import html2canvas from 'html2canvas';
 import { toCanvas } from 'html-to-image';
 import type { CookbookExportOptions, BrandKit, TemplateTheme, FoodPortion } from '@/lib/types';
 import { getApiClient } from '@/lib/api-client';
-import { parseInstructions, recipeNutrition, recipeMissingNutrients } from '@/lib/recipe-types';
+import { instructionSlots, parseInstructions, recipeNutrition, recipeMissingNutrients } from '@/lib/recipe-types';
 import { formatCookbookIngredient } from '@/lib/cookbook-unit-display';
 import { toBaseUnit } from '@/lib/unit-conversion';
 
@@ -161,8 +161,15 @@ function renderRecipePageHtml(
   const ingredientList = formattedIngredients.map(({ name, quantity }) => `<li>${escapeHtml(quantity.text)} ${escapeHtml(name)}</li>`).join('');
   const hasUnconvertedGrams = measurementSystem === 'grams' && formattedIngredients.some(({ quantity }) => quantity.retainedOriginal);
 
-  const steps = (recipe.instructionSteps ?? []).map(s => s.text).filter(s => s.trim());
-  const stepList = steps.map((s, i) => `<li style="margin-bottom:8px"><span style="font-weight:700;color:${accent}">${i + 1}.</span> ${escapeHtml(s)}</li>`).join('');
+  const steps = recipe.instructionSteps ?? [];
+  let stepNumber = 0;
+  const stepList = instructionSlots(steps, recipe.instructionGroups ?? []).map(slot => {
+    const heading = slot.type === 'group'
+      ? `<li style="list-style:none;font-weight:700;margin:12px 0 8px">${escapeHtml(slot.group.title)}</li>`
+      : '';
+    const items = slot.type === 'group' ? slot.items : [slot.step];
+    return heading + items.map(step => `<li style="margin-bottom:8px"><span style="font-weight:700;color:${accent}">${++stepNumber}.</span> ${escapeHtml(step.text)}</li>`).join('');
+  }).join('');
 
   const brandHeader = brandKit ? `<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;border-bottom:2px solid ${primary};padding-bottom:10px">
 ${logoHtml(brandKit.logoDataUrl, 'height:36px;object-fit:contain')}

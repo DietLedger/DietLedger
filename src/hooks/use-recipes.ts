@@ -493,27 +493,7 @@ export function computeInstructionGroupUpdate(recipe: Recipe, stepIds: string[],
     stepIds.includes(s.id) ? { ...s, groupId } : s
   );
 
-  const stepIdSet = new Set(stepIds);
-  const grouped: InstructionStep[] = [];
-  for (const s of steps) {
-    if (stepIdSet.has(s.id)) grouped.push(s);
-  }
-
-  const firstIdx = steps.findIndex((s) => stepIdSet.has(s.id));
-  const reordered: InstructionStep[] = [];
-  let inserted = false;
-  for (let i = 0; i < steps.length; i++) {
-    if (i === firstIdx && !inserted) {
-      reordered.push(...grouped);
-      inserted = true;
-    }
-    if (!stepIdSet.has(steps[i].id)) {
-      reordered.push(steps[i]);
-    }
-  }
-  if (!inserted) reordered.push(...grouped);
-
-  return { instructionSteps: reordered, instructionGroups: groups };
+  return { instructionSteps: steps, instructionGroups: groups };
 }
 
 export function computeRemoveInstructionGroup(recipe: Recipe, groupId: string): { instructionSteps: InstructionStep[]; instructionGroups: InstructionGroup[] } {

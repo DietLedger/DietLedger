@@ -167,7 +167,19 @@ Native bundles carrying these fields use version 4, including dependency closure
 
 ## Dietary Nutrition Assessment
 
+The existing person profile API stores one optional diet reference per person. A composite PostgreSQL foreign key enforces same-account assignments and clears the reference if the diet is deleted; it does not modify goals or logs. Go exposes the reference only to profile clients authorized for dietary reads. No dietary rule values are copied into person profiles.
+
 Dietary profiles remain user-owned PostgreSQL records. The Diabetes-aware starter is provisioned once for existing/new users, not regenerated on profile reads. `GET /api/dietary-profiles/{id}/recipe-assessments` authorizes the caller's profile and evaluates the caller's stored recipes in Go, using authoritative custom totals or ingredient snapshots and their missing-nutrient metadata. It returns match/noMatch/notAssessed with reasons; it accepts no browser-supplied nutrition facts. The frontend combines confirmed nutrition matches with existing ingredient-name tag/allergen filters. React Query caches results keyed by the selected profile and recipe inputs under the existing recipe-list invalidation prefix; dietary-profile mutations also invalidate assessments. Recipe/profile refresh errors and in-flight assessment/recipe/profile reads suppress matches rather than redisplaying a stale pass. Malformed legacy profile fields surface as read errors, not silently discarded restrictions. Migration SQL and its version record commit atomically so failed provisioning cannot seed duplicates on retry. The filter is opt-in; nutrient screening is not medical certification. Legacy name-based rules are not moved or expanded as part of this change. See `specs/diabetes-aware-dietary-filter.md` and `docs/dietary-profile-api.md`.
+
+## Conditional person-profile writes
+
+The profile API exposes an opaque `revision` derived from the stored update timestamp. Reviewed web and PhoneApps editors retain the revision from when their form loaded and send `expectedRevision` with PUT. PostgreSQL atomically compares the owner-scoped row while updating; a stale revision returns 409 `profile_conflict` without mutation. Update timestamps advance monotonically at PostgreSQL microsecond precision, and the returned response is the updated row from that write. Clients retain conflicted drafts and require explicit reload/review rather than silently retrying against a newer version.
+
+This is conditional server-authoritative editing, not an offline synchronization or automatic merge engine. The precondition remains optional for legacy callers; older servers lacking response revisions and legacy unconditioned writes are not conflict-protected. Deleting a diet through the owner API locks that diet and advances revisions while clearing its person assignments in the same transaction, so open drafts cannot silently restore an obsolete association. Direct trusted SQL outside those store operations is not an API concurrency guarantee. Diet assignment still has its distinct omission-preserves/null-clears behavior and scope redaction. Ordinary target fields remain full replacements. See `specs/web-mobile-sync-followup.md`.
+
+## Atomic meal-group removal
+
+Meal-entry group IDs are not protected by an existing foreign key. Group deletion therefore belongs to the Go store transaction: authorize the actual owner/plan/group, clear only its matching entry references, and remove the group atomically. The browser sends one parent-scoped request, not an ungroup/delete fan-out. Relationship checks and locking must prevent concurrent admitted entry changes from creating dangling references. No new service or client-owned persistence is introduced.
 
 ## Database
 

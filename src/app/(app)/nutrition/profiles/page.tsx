@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNutritionProfiles, useCreateNutritionProfile, useUpdateNutritionProfile, useDeleteNutritionProfile, useLogWeight } from '@/hooks/use-nutrition';
 import { ProfileCard } from '@/components/nutrition/profile-card';
+import { useDietaryProfiles } from '@/hooks/use-dietary';
+import { PERSON_TARGETS } from '@/lib/person-targets';
 import { getApiClient } from '@/lib/api-client';
 import type { WeightEntryRecord, NutritionProfileRecord, ActivityLevel } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -50,7 +52,9 @@ interface WeightCache {
 }
 
 export default function ProfilesPage() {
-  const { profiles } = useNutritionProfiles();
+  const { profiles, refetch: refetchProfiles } = useNutritionProfiles();
+  const { profiles: diets, isLoading: dietsLoading, isFetching: dietsFetching, isError: dietsError } = useDietaryProfiles();
+  const dietsPending = dietsLoading || dietsFetching;
   const createProfile = useCreateNutritionProfile();
   const updateProfile = useUpdateNutritionProfile();
   const deleteProfile = useDeleteNutritionProfile();
@@ -61,6 +65,9 @@ export default function ProfilesPage() {
   const [weightDialogOpen, setWeightDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<NutritionProfileRecord | null>(null);
+  const [profileError, setProfileError] = useState('');
+  const [profileConflict, setProfileConflict] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
   const [deletingProfileId, setDeletingProfileId] = useState<string | null>(null);
   const [weightProfileId, setWeightProfileId] = useState<string | null>(null);
 
@@ -77,6 +84,8 @@ export default function ProfilesPage() {
   const [formBmrEquation, setFormBmrEquation] = useState<BmrEquation>('auto');
   const [formManualBmrValue, setFormManualBmrValue] = useState<string>('');
   const [formCalorieTarget, setFormCalorieTarget] = useState<string>('');
+  const [formTargets, setFormTargets] = useState<Record<string, string>>({});
+  const [formDiet, setFormDiet] = useState('none');
   const [formStartingWeightKg, setFormStartingWeightKg] = useState<number | null>(null);
   const [formStartingWeightDisplay, setFormStartingWeightDisplay] = useState('');
   const [formWeightKg, setFormWeightKg] = useState<number | null>(null);
@@ -108,6 +117,8 @@ export default function ProfilesPage() {
   }, [profiles]);
 
   const openCreateDialog = useCallback(() => {
+    setProfileError('');
+    setProfileConflict(false);
     setEditingProfile(null);
     setFormName('');
     setFormSex('male');
@@ -122,12 +133,16 @@ export default function ProfilesPage() {
     setFormBmrEquation('auto');
     setFormManualBmrValue('');
     setFormCalorieTarget('');
+    setFormTargets({});
+    setFormDiet('none');
     setFormStartingWeightKg(null);
     setFormStartingWeightDisplay('');
     setProfileDialogOpen(true);
   }, []);
 
   const openEditDialog = useCallback((profile: NutritionProfileRecord) => {
+    setProfileError('');
+    setProfileConflict(false);
     setEditingProfile(profile);
     setFormName(profile.name);
     setFormSex(profile.sex);
@@ -137,6 +152,8 @@ export default function ProfilesPage() {
     setFormBmrEquation(profile.bmrEquation ?? 'auto');
     setFormManualBmrValue(profile.manualBmrValue != null ? String(profile.manualBmrValue) : '');
     setFormCalorieTarget(profile.calorieTarget != null ? String(profile.calorieTarget) : '');
+    setFormTargets(Object.fromEntries(PERSON_TARGETS.map(([key]) => [key, profile[key] != null ? String(profile[key]) : ''])));
+    setFormDiet(profile.dietaryProfileId ?? 'none');
 
     if (profile.heightCm) {
       setFormHeightCm(profile.heightCm);
@@ -225,8 +242,26 @@ export default function ProfilesPage() {
     }
   }, [system]);
 
+  const handleReloadProfile = useCallback(async () => {
+    if (!editingProfile || profileBusy) return;
+    setProfileBusy(true);
+    try {
+      const result = await refetchProfiles();
+      if (result.isError) throw result.error;
+      const latest = result.data?.find(profile => profile.id === editingProfile.id);
+      if (!latest) throw new Error('This person is no longer available. Your draft has been retained.');
+      openEditDialog(latest);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Could not reload the person. Your draft has been retained.');
+    } finally {
+      setProfileBusy(false);
+    }
+  }, [editingProfile, profileBusy, refetchProfiles, openEditDialog]);
+
   const handleSaveProfile = useCallback(async () => {
+    if (profileBusy || profileConflict) return;
     if (!formName.trim()) return;
+    if ((dietsPending || dietsError) && formDiet !== (editingProfile?.dietaryProfileId ?? 'none')) return;
     if (!editingProfile && formStartingWeightKg === null) return;
     const data = {
       name: formName.trim(),
@@ -237,28 +272,50 @@ export default function ProfilesPage() {
       goalWeightKg: formGoalWeightKg,
       goalDate: formGoalDate || null,
       bmrEquation: formBmrEquation,
-      manualBmrValue: formBmrEquation === 'indirectCalorimetry' && formManualBmrValue ? Number(formManualBmrValue) : null,
+      manualBmrValue: formManualBmrValue ? Number(formManualBmrValue) : null,
       calorieTarget: formCalorieTarget ? Number(formCalorieTarget) : null,
+      ...Object.fromEntries(PERSON_TARGETS.map(([key]) => [key, formTargets[key] ? Number(formTargets[key]) : null])),
+      ...(!editingProfile || formDiet !== (editingProfile.dietaryProfileId ?? 'none') ? { dietaryProfileId: formDiet === 'none' ? null : formDiet } : {}),
     };
-    if (editingProfile) {
-      await updateProfile.mutateAsync({ id: editingProfile.id, data });
-    } else {
-      const profile = await createProfile.mutateAsync(data);
-      await logWeightMutation.mutateAsync({
-        profileId: profile.id,
-        date: new Date().toISOString().split('T')[0],
-        weightKg: formStartingWeightKg!,
-        notes: 'Starting weight',
-      });
-      const client = getApiClient();
-      const weights = await client.getWeightByProfile(profile.id);
-      const latest = weights.length > 0
-        ? weights.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
-        : undefined;
-      setWeightCache(prev => ({ ...prev, [profile.id]: latest }));
+    setProfileBusy(true);
+    setProfileError('');
+    try {
+      if (editingProfile) {
+        await updateProfile.mutateAsync({
+          id: editingProfile.id,
+          data: { ...data, ...(editingProfile.revision !== undefined ? { expectedRevision: editingProfile.revision } : {}) },
+        });
+      } else {
+        const profile = await createProfile.mutateAsync(data);
+        await logWeightMutation.mutateAsync({
+          profileId: profile.id,
+          date: new Date().toISOString().split('T')[0],
+          weightKg: formStartingWeightKg!,
+          notes: 'Starting weight',
+        });
+        const client = getApiClient();
+        const weights = await client.getWeightByProfile(profile.id);
+        const latest = weights.length > 0
+          ? weights.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
+          : undefined;
+        setWeightCache(prev => ({ ...prev, [profile.id]: latest }));
+      }
+      setProfileDialogOpen(false);
+    } catch (error) {
+      const conflict = !!error && typeof error === 'object' && (
+        ('code' in error && error.code === 'profile_conflict') ||
+        ('status' in error && error.status === 409) ||
+        // The current adapter retains only Go's error message, not status/code.
+        (error instanceof Error && (error.message === 'profile has changed; reload before saving' || error.message === 'profile_conflict'))
+      );
+      setProfileConflict(conflict);
+      setProfileError(conflict
+        ? 'This person changed on another client. Your draft is retained. Reload and review the latest profile before saving.'
+        : error instanceof Error ? error.message : 'Could not save the person. Your draft has been retained.');
+    } finally {
+      setProfileBusy(false);
     }
-    setProfileDialogOpen(false);
-  }, [formName, formSex, formBirthDate, formHeightCm, formActivityLevel, formGoalWeightKg, formGoalDate, formBmrEquation, formManualBmrValue, formCalorieTarget, formStartingWeightKg, editingProfile, createProfile, updateProfile, logWeightMutation]);
+  }, [formName, formSex, formBirthDate, formHeightCm, formActivityLevel, formGoalWeightKg, formGoalDate, formBmrEquation, formManualBmrValue, formCalorieTarget, formTargets, formDiet, formStartingWeightKg, editingProfile, createProfile, updateProfile, logWeightMutation, profileBusy, profileConflict, dietsPending, dietsError]);
 
   const handleSaveWeight = useCallback(async () => {
     if (!weightProfileId || formWeightKg === null) return;
@@ -323,6 +380,7 @@ export default function ProfilesPage() {
             <ProfileCard
               key={profile.id}
               profile={profile}
+              dietName={profile.dietaryProfileId ? (dietsPending ? 'Loading diet…' : dietsError ? 'Diet unavailable' : diets.find(d => d.id === profile.dietaryProfileId)?.name ?? 'Diet unavailable') : 'No diet assigned'}
               latestWeight={weightCache[profile.id]}
               index={index}
               onEdit={() => openEditDialog(profile)}
@@ -333,11 +391,16 @@ export default function ProfilesPage() {
         </div>
       )}
 
-      <Dialog open={profileDialogOpen} onOpenChange={setProfileDialogOpen}>
-        <DialogContent className="max-w-md">
+      <Dialog open={profileDialogOpen} onOpenChange={open => { if (!profileBusy) setProfileDialogOpen(open); }}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingProfile ? 'Edit Profile' : 'Add Person'}</DialogTitle>
           </DialogHeader>
+          {editingProfile && editingProfile.revision === undefined && <p className="text-sm text-muted-foreground">This server does not provide conflict protection. Changes from other clients could be overwritten.</p>}
+          {profileError && <div role="alert" className="text-sm text-destructive">
+            <p>{profileError}</p>
+            {editingProfile && <Button variant="outline" disabled={profileBusy} onClick={handleReloadProfile}>Reload and review (discard draft)</Button>}
+          </div>}
           <div className="space-y-4">
             <div>
               <Label>Name</Label>
@@ -451,6 +514,24 @@ export default function ProfilesPage() {
               </div>
             )}
             <div>
+              <Label htmlFor="person-diet">Diet</Label>
+              <select id="person-diet" className="w-full rounded-md border bg-background p-2" value={formDiet} disabled={dietsPending || dietsError} onChange={e => setFormDiet(e.target.value)}>
+                <option value="none">None</option>
+                {formDiet !== 'none' && !diets.some(d => d.id === formDiet) && <option value={formDiet}>Diet unavailable</option>}
+                {diets.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+              {dietsPending && <p>Refreshing diet choices…</p>}
+              {dietsError && !dietsPending && <p>Diet choices unavailable</p>}
+              {(dietsPending || dietsError) && formDiet !== (editingProfile?.dietaryProfileId ?? 'none') && <p>Wait for diet choices before saving the changed assignment.</p>}
+            </div>
+            <h3 className="font-medium">Nutrition targets</h3>
+            {PERSON_TARGETS.map(([key, label, unit]) => (
+              <div key={key}>
+                <Label htmlFor={key}>{label} ({unit}/day)</Label>
+                <Input id={key} type="number" min="0" step="any" value={formTargets[key] ?? ''} onChange={e => setFormTargets(prev => ({...prev, [key]: e.target.value}))} />
+              </div>
+            ))}
+            <div>
               <Label>Calorie Target (kcal/day)</Label>
               <Input
                 type="number"
@@ -461,8 +542,8 @@ export default function ProfilesPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setProfileDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveProfile}>{editingProfile ? 'Save' : 'Create'}</Button>
+            <Button variant="outline" disabled={profileBusy} onClick={() => setProfileDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleSaveProfile} disabled={profileBusy || profileConflict || ((dietsPending || dietsError) && formDiet !== (editingProfile?.dietaryProfileId ?? 'none'))}>{editingProfile ? 'Save' : 'Create'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

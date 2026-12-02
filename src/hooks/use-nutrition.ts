@@ -4,8 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getApiClient } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { useNutritionSelection } from '@/lib/nutrition-selection';
-import type { NutritionProfileRecord, FoodLogEntryRecord, WeightEntryRecord } from '@/lib/types';
-import { useMemo, useEffect } from 'react';
+import type { FoodLogEntryRecord } from '@/lib/types';
+import { useEffect } from 'react';
 
 export function useNutritionProfiles() {
   const { data, ...rest } = useQuery({
@@ -98,8 +98,7 @@ export function useAddFoodLogEntry() {
   return useMutation({
     mutationFn: (data: any) => getApiClient().createFoodLogEntry(data),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.nutrition.foodLog.byDate(variables.profileId, variables.date) });
-      qc.invalidateQueries({ queryKey: queryKeys.nutrition.all });
+      qc.invalidateQueries({ queryKey: [...queryKeys.nutrition.all, 'food-log', variables.profileId] });
     },
   });
 }
@@ -107,10 +106,11 @@ export function useAddFoodLogEntry() {
 export function useUpdateFoodLogEntry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any; profileId: string; date: string }) =>
-      getApiClient().updateFoodLogEntry(id, data),
+    mutationFn: ({ id, profileId, data }: { id: string; data: Omit<FoodLogEntryRecord, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>; profileId: string; date: string }) =>
+      getApiClient().updateFoodLogEntry(profileId, id, data),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.nutrition.foodLog.byDate(variables.profileId, variables.date) });
+      // A date move affects overlapping ranges and both source/destination days.
+      qc.invalidateQueries({ queryKey: [...queryKeys.nutrition.all, 'food-log', variables.profileId] });
     },
   });
 }
@@ -118,10 +118,10 @@ export function useUpdateFoodLogEntry() {
 export function useDeleteFoodLogEntry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, profileId, date }: { id: string; profileId: string; date: string }) =>
-      getApiClient().deleteFoodLogEntry(id),
+    mutationFn: ({ id, profileId }: { id: string; profileId: string; date: string }) =>
+      getApiClient().deleteFoodLogEntry(profileId, id),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.nutrition.foodLog.byDate(variables.profileId, variables.date) });
+      qc.invalidateQueries({ queryKey: [...queryKeys.nutrition.all, 'food-log', variables.profileId] });
     },
   });
 }
@@ -140,7 +140,7 @@ export function useDeleteWeightEntry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, profileId }: { id: string; profileId: string }) =>
-      getApiClient().deleteWeightEntry(id),
+      getApiClient().deleteWeightEntry(profileId, id),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: queryKeys.nutrition.weights.byProfile(variables.profileId) });
     },

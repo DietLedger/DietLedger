@@ -160,12 +160,8 @@ export function useRemoveFromGroup() {
 export function useDeleteMealGroupAndUngroup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ groupId, planId, weekStart }: { groupId: string; planId: string; weekStart: string }) => {
-      const api = getApiClient();
-      const entries = await api.getDayEntriesByMealPlanId(planId);
-      await Promise.all(entries.filter(e => e.groupId === groupId).map(e => api.updateDayPlanEntry(e.id, { groupId: null } as any)));
-      await api.deleteMealGroup(groupId);
-    },
+    mutationFn: ({ groupId, planId }: { groupId: string; planId: string; weekStart: string }) =>
+      getApiClient().deleteMealGroup(planId, groupId),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: queryKeys.mealPlans.byWeek(variables.weekStart) });
     },

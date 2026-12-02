@@ -17,6 +17,23 @@ export interface InstructionsPayload {
   groups: InstructionGroup[];
 }
 
+export type InstructionSlot =
+  | { type: 'item'; step: InstructionStep }
+  | { type: 'group'; group: InstructionGroup; items: InstructionStep[] };
+
+/** Group only consecutive steps; the serialized array is the cooking order. */
+export function instructionSlots(steps: InstructionStep[], groups: InstructionGroup[]): InstructionSlot[] {
+  const slots: InstructionSlot[] = [];
+  for (const step of steps) {
+    const group = groups.find(g => g.id === step.groupId);
+    const previous = slots[slots.length - 1];
+    if (!group) slots.push({ type: 'item', step });
+    else if (previous?.type === 'group' && previous.group.id === group.id) previous.items.push(step);
+    else slots.push({ type: 'group', group, items: [step] });
+  }
+  return slots;
+}
+
 export interface Ingredient {
   missingNutrients?: string[];
   id: string;
@@ -118,10 +135,11 @@ export function parseInstructions(raw: string | null): InstructionsPayload {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       return {
-        steps: parsed.map((s: { id?: string; text?: string }, i: number) => ({
+        steps: parsed.map((s: { id?: string; text?: string; groupId?: string | null }, i: number) => ({
+          ...s,
           id: s.id || `migrated-${i}`,
           text: s.text || '',
-          groupId: null,
+          groupId: s.groupId || null,
         })),
         groups: [],
       };
@@ -130,6 +148,7 @@ export function parseInstructions(raw: string | null): InstructionsPayload {
       return {
         steps: (parsed.steps as { id: string; text: string; groupId?: string | null }[]).map(s => ({
           ...s,
+          text: s.text ?? '',
           groupId: s.groupId || null,
         })),
         groups: parsed.groups || [],
@@ -139,8 +158,8 @@ export function parseInstructions(raw: string | null): InstructionsPayload {
   return { steps: [{ id: 'migrated-0', text: raw, groupId: null }], groups: [] };
 }
 
-export function serializeInstructions(payload: InstructionsPayload): string | null {
-  if (payload.steps.length === 0) return null;
+export function serializeInstructions(payload: InstructionsPayload): string {
+  if (payload.steps.length === 0) return '';
   return JSON.stringify(payload);
 }
 

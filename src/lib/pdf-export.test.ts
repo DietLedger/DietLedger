@@ -229,6 +229,31 @@ describe('cookbook PDF measurements', () => {
     expect(html.match(/&lt;img src=x onerror=alert\(1\)&gt;/g)?.length).toBeGreaterThanOrEqual(5);
   });
 
+  it('keeps interleaved cooking steps ordered and repeats escaped group labels in recipe PDFs', async () => {
+    await exportRecipeCard({
+      id: 'ordered', name: 'Ordered recipe', servings: 1, servingName: 'serving',
+      instructionSteps: [
+        { id: 's1', text: 'First action', groupId: 'a' },
+        { id: 's2', text: 'Second action', groupId: 'b' },
+        { id: 's3', text: 'Third action', groupId: 'a' },
+      ],
+      instructionGroups: [{ id: 'b', title: 'Cooking' }, { id: 'a', title: '<Preparation>' }],
+      ingredients: [], nutrition: emptyNutrition(),
+    });
+    const html = String(captureHtml.mock.lastCall?.[0]);
+    expect(html.match(/&lt;Preparation&gt;/g)).toHaveLength(2);
+    expect(html).not.toContain('<Preparation>');
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const text = document.body.textContent ?? '';
+    const sequence = ['<Preparation>', 'First action', 'Cooking', 'Second action', '<Preparation>', 'Third action'];
+    let previous = -1;
+    for (const value of sequence) {
+      const position = text.indexOf(value, previous + 1);
+      expect(position, `Expected ${value} after position ${previous}`).toBeGreaterThan(previous);
+      previous = position;
+    }
+  });
+
   it('loads USDA portions across recipes with bounded concurrency', async () => {
     apiState.recipeOrder = Array.from({ length: 8 }, (_, index) => `recipe-${index + 1}`);
     apiState.recipes = Object.fromEntries(apiState.recipeOrder.map((recipeId, index) => [
